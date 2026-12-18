@@ -582,6 +582,8 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 						page = GetTempShapeshiftBarIndex and GetTempShapeshiftBarIndex() or page
 					elseif HasBonusActionBar and HasBonusActionBar() then
 						page = GetBonusBarIndex and GetBonusBarIndex() or page
+					elseif GetBonusBarOffset and (GetBonusBarOffset() or 0) > 0 then
+						page = GetBonusBarIndex and GetBonusBarIndex() or page
 					end
 					if page < 1 then page = 1 end
 					self:SetAttribute("actionpage", page)
