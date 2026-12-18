@@ -78,6 +78,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				region:Hide()
 			end
 		end
+		if frame.GetStatusBarTexture then
+			local texture = frame:GetStatusBarTexture()
+			if texture and texture.SetAlpha then
+				texture:SetAlpha(0)
+			end
+		end
 		local children = { frame:GetChildren() }
 		for _, child in ipairs(children) do
 			hideRegionTree(child)
@@ -137,6 +143,28 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			if normal and normal ~= button.NormalTexture then
 				hideRegion(normal)
 			end
+		end
+
+		local function hideButtonArt(self)
+			if not self then
+				return
+			end
+			hideRegion(self.IconMask)
+			hideRegion(self.SlotBackground)
+			hideRegion(self.SlotArt)
+			hideRegion(self.Border)
+			hideRegion(self.NormalTexture)
+			hideRegion(self.PushedTexture)
+			if self.GetNormalTexture then
+				local normal = self:GetNormalTexture()
+				if normal and normal ~= self.NormalTexture then
+					hideRegion(normal)
+				end
+			end
+		end
+		if button.UpdateButtonArt and not button.quiArtHooked then
+			button.quiArtHooked = true
+			pcall(hooksecurefunc, button, "UpdateButtonArt", hideButtonArt)
 		end
 
 		local highlight = button.HighlightTexture or (button.GetHighlightTexture and button:GetHighlightTexture())
