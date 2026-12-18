@@ -18,6 +18,90 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	local floor = math.floor
 	local min = math.min
 
+	-- Per-frame state keyed weakly off Blizzard-owned frames. Writing custom
+	-- fields onto Blizzard frames taints those frames on 12.2, which later
+	-- taints their own secure event handlers (cooldowns, spell alerts, etc.).
+	local frameState = setmetatable({}, { __mode = "k" })
+	local function stateOf(frame)
+		local state = frameState[frame]
+		if not state then
+			state = {}
+			frameState[frame] = state
+		end
+		return state
+	end
+
+	-- The SecureHandlers helper API (SetFrameRef/Execute) cannot be used during
+	-- combat. Queue such work until combat ends.
+	local pendingOOC = {}
+	local oocRunner = CreateFrame("Frame")
+	oocRunner:RegisterEvent("PLAYER_REGEN_ENABLED")
+	oocRunner:SetScript("OnEvent", function()
+		if InCombatLockdown() then
+			return
+		end
+		local pending = pendingOOC
+		pendingOOC = {}
+		for _, action in ipairs(pending) do
+			local ok, err = pcall(action)
+			if not ok then
+				geterrorhandler()(err)
+			end
+		end
+	end)
+
+	-- Reparent/position protected Blizzard buttons from the restricted secure
+	-- environment so any OnShow/OnHide they fire runs untainted and cannot
+	-- poison Blizzard's shared action-button event registries.
+	local secureSetup = CreateFrame("Frame", "QUI_ActionBarSecureSetup", UIParent, "SecureHandlerStateTemplate")
+	local function securePlace(target, parent, point, relativePoint, x, y, fill)
+		if not target or not parent then
+			return
+		end
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = function()
+				securePlace(target, parent, point, relativePoint, x, y, fill)
+			end
+			return
+		end
+		secureSetup:SetFrameRef("quiTarget", target)
+		secureSetup:SetFrameRef("quiParent", parent)
+		if fill then
+			secureSetup:Execute([[
+				local target = self:GetFrameRef("quiTarget")
+				local parent = self:GetFrameRef("quiParent")
+				target:SetParent(parent)
+				target:ClearAllPoints()
+				target:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+				target:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+			]])
+		else
+			secureSetup:Execute(format([[
+				local target = self:GetFrameRef("quiTarget")
+				local parent = self:GetFrameRef("quiParent")
+				target:SetParent(parent)
+				target:ClearAllPoints()
+				target:SetPoint("%s", parent, "%s", %d, %d)
+			]], point or "TOPLEFT", relativePoint or "TOPLEFT", floor((x or 0) + 0.5), floor((y or 0) + 0.5)))
+		end
+	end
+	local function secureDisableMouse(frame)
+		if not frame then
+			return
+		end
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = function()
+				secureDisableMouse(frame)
+			end
+			return
+		end
+		secureSetup:SetFrameRef("quiMouseFrame", frame)
+		secureSetup:Execute([[
+			local frame = self:GetFrameRef("quiMouseFrame")
+			frame:EnableMouse(false)
+		]])
+	end
+
 	local FONT = STANDARD_TEXT_FONT or [[Fonts\FRIZQT__.TTF]]
 	local WHITE8X8 = [[Interface\Buttons\WHITE8X8]]
 
@@ -52,8 +136,11 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
-	local function disableMouseRecursive(frame)
+	local function disableMouseRecursive(frame, skip)
 		if not frame then
+			return
+		end
+		if skip and skip[frame] then
 			return
 		end
 		if frame.EnableMouse then
@@ -61,7 +148,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		local children = { frame:GetChildren() }
 		for _, child in ipairs(children) do
-			disableMouseRecursive(child)
+			disableMouseRecursive(child, skip)
 		end
 	end
 
@@ -90,12 +177,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
-	local function safeUpdateShownButtons(bar)
-		if bar and bar.UpdateShownButtons then
-			pcall(securecallfunction, bar.UpdateShownButtons, bar)
-		end
-	end
-
 	local function styleOverlay(region, button, r, g, b, a)
 		if not region then
 			return
@@ -114,10 +195,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	local function styleActionButton(button, frameScale)
-		if not button or button.quiStyled then
+		if not button then
 			return
 		end
-		button.quiStyled = true
+		local buttonState = stateOf(button)
+		if buttonState.styled then
+			return
+		end
+		buttonState.styled = true
 		frameScale = frameScale or 1
 
 		local icon = button.icon
@@ -162,8 +247,8 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				end
 			end
 		end
-		if button.UpdateButtonArt and not button.quiArtHooked then
-			button.quiArtHooked = true
+		if button.UpdateButtonArt and not buttonState.artHooked then
+			buttonState.artHooked = true
 			pcall(hooksecurefunc, button, "UpdateButtonArt", hideButtonArt)
 		end
 
@@ -262,12 +347,10 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		if not button then
 			return
 		end
-		button:SetParent(bar)
-		button:ClearAllPoints()
 		button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 		button:SetScale(1)
-		button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * BUTTON_SIZE, 0)
-		button.quiBar = bar
+		securePlace(button, bar, "TOPLEFT", "TOPLEFT", (index - 1) * BUTTON_SIZE, 0)
+		stateOf(button).bar = bar
 		styleActionButton(button, 1)
 	end
 
@@ -336,12 +419,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			if def.main then
 				mainBar = bar
 				bar:SetAttribute("_onstate-page", [[
-					self:SetAttribute("actionpage", newstate)
+					self:SetAttribute("actionpage", tonumber(newstate) or 1)
 				]])
-				bar:SetAttribute("actionpage", getCurrentMainPage())
+				bar:Execute(("self:SetAttribute('actionpage', %d)"):format(getCurrentMainPage()))
 				RegisterStateDriver(bar, "page", pageCondition)
 			else
-				bar:SetAttribute("actionpage", def.page)
+				bar:Execute(("self:SetAttribute('actionpage', %d)"):format(def.page))
 			end
 			for i = 1, 12 do
 				attachActionButton(source.actionButtons[i], bar, i)
@@ -351,7 +434,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			source:SetAlpha(0)
 			source:EnableMouse(false)
 			disableMouseRecursive(source)
-			safeUpdateShownButtons(source)
 			ourBars[#ourBars + 1] = bar
 		end
 	end
@@ -362,8 +444,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		if bar then
 			bar:SetAlpha(0)
 			bar:EnableMouse(false)
-			disableMouseRecursive(bar)
-			safeUpdateShownButtons(bar)
+			-- Disable mouse on the hidden bar's protected buttons securely so
+			-- they cannot taint their later OnEvent dispatches.
+			local skip = {}
+			for _, button in ipairs(bar.actionButtons or {}) do
+				skip[button] = true
+				secureDisableMouse(button)
+			end
+			disableMouseRecursive(bar, skip)
 		end
 	end
 
@@ -372,17 +460,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local holder = createBar("QUI_StanceBar", 0, 100, 300, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
 		holder:Hide()
 		for i, button in ipairs(StanceBar.actionButtons) do
-			button:SetParent(holder)
-			button:ClearAllPoints()
 			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			button:SetScale(1)
+			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
 			styleActionButton(button, 1)
 		end
 		StanceBar:SetAlpha(0)
 		StanceBar:EnableMouse(false)
 		disableMouseRecursive(StanceBar)
-		safeUpdateShownButtons(StanceBar)
-		StanceBar.quiHolder = holder
 	end
 
 	-- Pet bar.
@@ -390,17 +475,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local holder = createBar("QUI_PetActionBar", 0, 100, 300, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
 		holder:Hide()
 		for i, button in ipairs(PetActionBar.actionButtons) do
-			button:SetParent(holder)
-			button:ClearAllPoints()
 			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			button:SetScale(1)
+			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
 			styleActionButton(button, 1)
 		end
 		PetActionBar:SetAlpha(0)
 		PetActionBar:EnableMouse(false)
 		disableMouseRecursive(PetActionBar)
-		safeUpdateShownButtons(PetActionBar)
-		PetActionBar.quiHolder = holder
 	end
 
 	-- Possess bar.
@@ -408,17 +490,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local holder = createBar("QUI_PossessActionBar", 0, 100, 60, "[possessbar] show; hide")
 		holder:Hide()
 		for i, button in ipairs(PossessActionBar.actionButtons) do
-			button:SetParent(holder)
-			button:ClearAllPoints()
 			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			button:SetScale(1)
+			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
 			styleActionButton(button, 1)
 		end
 		PossessActionBar:SetAlpha(0)
 		PossessActionBar:EnableMouse(false)
 		disableMouseRecursive(PossessActionBar)
-		safeUpdateShownButtons(PossessActionBar)
-		PossessActionBar.quiHolder = holder
 	end
 
 	-- Extra action button (boss / dragonriding / quest button).
@@ -431,10 +510,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	local extraScale = BUTTON_SIZE / 52
 	local function setupExtraActionButton()
 		local frame = _G.ExtraActionBarFrame
-		if not frame or frame.quiDone then
+		if not frame or stateOf(frame).done then
 			return
 		end
-		frame.quiDone = true
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = setupExtraActionButton
+			return
+		end
+		stateOf(frame).done = true
 		local button = frame.button or _G.ExtraActionButton1
 		if button then
 			styleActionButton(button, extraScale)
@@ -450,18 +533,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				end
 			end
 		end
-		frame:ClearAllPoints()
-		frame:SetParent(extraHolder)
+		securePlace(frame, extraHolder, "CENTER", "CENTER", 0, 0)
 		frame:SetScale(extraScale)
-		frame:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
 		frame:SetFrameStrata("MEDIUM")
 		frame:SetFrameLevel(51)
 		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= extraHolder then
-				self:SetParent(extraHolder)
-				self:ClearAllPoints()
-				self:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
+				securePlace(self, extraHolder, "CENTER", "CENTER", 0, 0)
 			end
 		end)
 		if ExtraAbilityContainer then
@@ -471,19 +550,15 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			end
 			ExtraAbilityContainer.OnUpdate = nil
 			ExtraAbilityContainer.IsLayoutFrame = nil
-			if not ExtraAbilityContainer.quiHooked then
-				ExtraAbilityContainer.quiHooked = true
+			if not stateOf(ExtraAbilityContainer).hooked then
+				stateOf(ExtraAbilityContainer).hooked = true
 				hooksecurefunc(ExtraAbilityContainer, "AddFrame", function(_, addedFrame)
 					if addedFrame == ExtraActionBarFrame then
-						ExtraActionBarFrame:SetParent(extraHolder)
-						ExtraActionBarFrame:ClearAllPoints()
-						ExtraActionBarFrame:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
-						ExtraActionBarFrame:SetScale(extraScale)
+						securePlace(ExtraActionBarFrame, extraHolder, "CENTER", "CENTER", 0, 0)
 					elseif addedFrame == ZoneAbilityFrame and ZoneAbilityFrame then
-						if ZoneAbilityFrame.quiHolder then
-							ZoneAbilityFrame:SetParent(ZoneAbilityFrame.quiHolder)
-							ZoneAbilityFrame:ClearAllPoints()
-							ZoneAbilityFrame:SetAllPoints(ZoneAbilityFrame.quiHolder)
+						local holder = stateOf(ZoneAbilityFrame).holder
+						if holder then
+							securePlace(ZoneAbilityFrame, holder, nil, nil, 0, 0, true)
 						end
 					end
 				end)
@@ -505,7 +580,8 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		if frame.SpellButtonContainer.EnumerateActive then
 			for button in frame.SpellButtonContainer:EnumerateActive() do
-				if button and not button.quiStyled then
+				if button and not stateOf(button).styled then
+					stateOf(button).styled = true
 					local icon = button.Icon
 					if icon then
 						icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -534,7 +610,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 						button.Count:SetFont(FONT, 12, "OUTLINE")
 						button.Count:SetTextColor(1, 1, 1, 1)
 					end
-					button.quiStyled = true
 				end
 			end
 		end
@@ -542,25 +617,25 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function setupZoneAbility()
 		local frame = _G.ZoneAbilityFrame
-		if not frame or frame.quiDone then
+		if not frame or stateOf(frame).done then
 			return
 		end
-		frame.quiDone = true
-		frame.quiHolder = zoneHolder
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = setupZoneAbility
+			return
+		end
+		stateOf(frame).done = true
+		stateOf(frame).holder = zoneHolder
 		if frame.Style then
 			frame.Style:SetAlpha(0)
 			frame.Style:Hide()
 		end
-		frame:ClearAllPoints()
-		frame:SetParent(zoneHolder)
-		frame:SetAllPoints(zoneHolder)
+		securePlace(frame, zoneHolder, nil, nil, 0, 0, true)
 		frame:SetFrameLevel(51)
 		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= zoneHolder then
-				self:SetParent(zoneHolder)
-				self:ClearAllPoints()
-				self:SetAllPoints(zoneHolder)
+				securePlace(self, zoneHolder, nil, nil, 0, 0, true)
 			end
 		end)
 		if frame.UpdateDisplayedZoneAbilities then
@@ -581,23 +656,24 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function setupVehicleLeave()
 		local button = _G.MainMenuBarVehicleLeaveButton or (MainActionBar and MainActionBar.VehicleLeaveButton)
-		if not button or button.quiDone then
+		if not button or stateOf(button).done then
 			return
 		end
-		button.quiDone = true
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = setupVehicleLeave
+			return
+		end
+		stateOf(button).done = true
 		local function anchorVehicle(self)
 			if self:GetParent() ~= leaveHolder then
-				self:SetParent(leaveHolder)
+				securePlace(self, leaveHolder, "CENTER", "CENTER", 0, 0)
 			end
 			local _, relativeTo = self:GetPoint(1)
 			if relativeTo ~= leaveHolder then
-				self:ClearAllPoints()
-				self:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+				securePlace(self, leaveHolder, "CENTER", "CENTER", 0, 0)
 			end
 		end
-		button:SetParent(leaveHolder)
-		button:ClearAllPoints()
-		button:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+		securePlace(button, leaveHolder, "CENTER", "CENTER", 0, 0)
 		button:EnableMouse(true)
 		button:SetScale(BUTTON_SIZE / 32)
 		local normal = button:GetNormalTexture()
@@ -614,8 +690,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			if self:GetParent() == leaveHolder then
 				local _, relativeTo = self:GetPoint(1)
 				if relativeTo ~= leaveHolder then
-					self:ClearAllPoints()
-					self:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+					securePlace(self, leaveHolder, "CENTER", "CENTER", 0, 0)
 				end
 			end
 		end)
@@ -636,10 +711,10 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function setupOverrideControls()
 		local bar = _G.OverrideActionBar
-		if not bar or bar.quiControlsDone then
+		if not bar or stateOf(bar).controlsDone then
 			return
 		end
-		bar.quiControlsDone = true
+		stateOf(bar).controlsDone = true
 		local function isBarShown()
 			if bar.IsShownBase then
 				return bar:IsShownBase()
@@ -650,9 +725,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			if not button then
 				return
 			end
-			button:SetParent(holder)
-			button:ClearAllPoints()
-			button:SetPoint("TOPLEFT", holder, "TOPLEFT", index * BUTTON_SIZE, 0)
+			securePlace(button, holder, "TOPLEFT", "TOPLEFT", index * BUTTON_SIZE, 0)
 			button:EnableMouse(true)
 			if scale then
 				button:SetScale(scale)
@@ -677,10 +750,25 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	local function hideOverrideBar()
 		local bar = _G.OverrideActionBar
 		if bar then
+			if InCombatLockdown() then
+				pendingOOC[#pendingOOC + 1] = hideOverrideBar
+				return
+			end
 			setupOverrideControls()
 			bar:SetAlpha(0)
 			bar:EnableMouse(false)
-			disableMouseRecursive(bar)
+			-- The override action buttons are protected; disable their mouse
+			-- through the secure snippet instead of calling EnableMouse on them
+			-- from addon context.
+			local skip = {}
+			for i = 1, 6 do
+				local button = _G["OverrideActionBarButton" .. i]
+				if button then
+					skip[button] = true
+					secureDisableMouse(button)
+				end
+			end
+			disableMouseRecursive(bar, skip)
 		end
 	end
 	hideOverrideBar()
@@ -691,8 +779,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function updateExtraHotkey()
 		local button = _G.ExtraActionButton1
-		if button and button.HotKey and not button.quiHotkeyHooked then
-			button.quiHotkeyHooked = true
+		local buttonState = button and stateOf(button)
+		if button and button.HotKey and buttonState and not buttonState.hotkeyHooked then
+			buttonState.hotkeyHooked = true
 			button:HookScript("OnShow", function()
 				local key = GetBindingKey("EXTRAACTIONBUTTON1")
 				local text = key and GetBindingText(key, 1) or ""
@@ -745,7 +834,8 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local eventsFrame = _G.ActionBarButtonEventsFrame
 		if eventsFrame and eventsFrame.frames then
 			for _, button in pairs(eventsFrame.frames) do
-				if button.quiBar and button.UpdateAction then
+				local buttonState = frameState[button]
+				if buttonState and buttonState.bar and button.UpdateAction then
 					pcall(securecallfunction, button.UpdateAction, button, true)
 				end
 			end
@@ -776,7 +866,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			return
 		end
 		if mainBar and not InCombatLockdown() then
-			mainBar:SetAttribute("actionpage", getCurrentMainPage())
+			mainBar:Execute(("self:SetAttribute('actionpage', %d)"):format(getCurrentMainPage()))
 		end
 		C_Timer.After(0, function()
 			refreshActionButtons()
