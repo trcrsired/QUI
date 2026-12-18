@@ -169,6 +169,24 @@ local function buildOptionsTable()
 				name = "Commands: /qui opens these options, /qui move toggles the frame mover, /qui lock closes the mover.",
 				order = 3,
 			},
+			showBlizzardCastbar = {
+				type = "toggle",
+				name = "Show Blizzard Cast Bar",
+				desc = "Show Blizzard's default player spell progress bar. Hidden by default because QUI unit frames already display their own cast bars.",
+				order = 4,
+				width = "full",
+				get = function()
+					return QUI.db and QUI.db.profile and QUI.db.profile.showBlizzardCastbar == true
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.showBlizzardCastbar = value and true or false
+					end
+					if QUI.UpdateBlizzardCastbar then
+						QUI.UpdateBlizzardCastbar()
+					end
+				end,
+			},
 		},
 	}
 
@@ -250,6 +268,9 @@ end
 function QUI_Options:OnProfileChanged()
 	if QUI.FrameConfig then
 		QUI.FrameConfig:ApplyAll()
+	end
+	if QUI.UpdateBlizzardCastbar then
+		QUI.UpdateBlizzardCastbar()
 	end
 	self:SendMessage("QUI_OnProfileChanged")
 end
