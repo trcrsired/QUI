@@ -514,13 +514,14 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		PRIEST = "[form:1, spec:3] 7;",
 		EVOKER = "[bonusbar:1] 7;",
 	}
-	local pageCondition = format(
-		"[overridebar] %d; [vehicleui] %d; [shapeshift] %d; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; [bonusbar:5] 11;",
-		overrideIndex, vehicleIndex, tempShapeIndex)
+	-- Any special state triggers the restricted snippet, which resolves the
+	-- actual actionpage via C_ActionBar (same approach as ElvUI). This avoids
+	-- relying on bonusbar:5 macro parsing for skyriding/bonus bar 11.
+	local pageCondition = "[overridebar] 0; [vehicleui] 0; [shapeshift] 0; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6;"
 	if classPaging[playerClass] then
 		pageCondition = pageCondition .. " " .. classPaging[playerClass]
 	end
-	pageCondition = pageCondition .. " 1"
+	pageCondition = pageCondition .. " [bonusbar] 0; [mounted] 0; 1"
 
 	local function getCurrentMainPage()
 		if C_ActionBar then
@@ -573,6 +574,16 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				-- (this is what makes skyriding bonusbar 5 / page 11 show).
 				bar:SetAttribute("_onstate-page", [[
 					local page = tonumber(newstate) or 1
+					if HasVehicleActionBar and HasVehicleActionBar() then
+						page = GetVehicleBarIndex and GetVehicleBarIndex() or page
+					elseif HasOverrideActionBar and HasOverrideActionBar() then
+						page = GetOverrideBarIndex and GetOverrideBarIndex() or page
+					elseif HasTempShapeshiftActionBar and HasTempShapeshiftActionBar() then
+						page = GetTempShapeshiftBarIndex and GetTempShapeshiftBarIndex() or page
+					elseif HasBonusActionBar and HasBonusActionBar() then
+						page = GetBonusBarIndex and GetBonusBarIndex() or page
+					end
+					if page < 1 then page = 1 end
 					self:SetAttribute("actionpage", page)
 					for i = 1, 12 do
 						local b = self:GetFrameRef("quiBtn" .. i)
