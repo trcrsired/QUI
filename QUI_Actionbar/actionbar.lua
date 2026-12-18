@@ -13,6 +13,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	local GetBindingKey = GetBindingKey
 	local GetBindingText = GetBindingText
 	local InCombatLockdown = InCombatLockdown
+	local securecallfunction = securecallfunction
 	local format = string.format
 	local floor = math.floor
 	local min = math.min
@@ -61,6 +62,31 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local children = { frame:GetChildren() }
 		for _, child in ipairs(children) do
 			disableMouseRecursive(child)
+		end
+	end
+
+	local function hideRegionTree(frame)
+		if not frame then
+			return
+		end
+		local regions = { frame:GetRegions() }
+		for _, region in ipairs(regions) do
+			if region.SetAlpha then
+				region:SetAlpha(0)
+			end
+			if region.Hide then
+				region:Hide()
+			end
+		end
+		local children = { frame:GetChildren() }
+		for _, child in ipairs(children) do
+			hideRegionTree(child)
+		end
+	end
+
+	local function safeUpdateShownButtons(bar)
+		if bar and bar.UpdateShownButtons then
+			pcall(securecallfunction, bar.UpdateShownButtons, bar)
 		end
 	end
 
@@ -297,9 +323,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			source:SetAlpha(0)
 			source:EnableMouse(false)
 			disableMouseRecursive(source)
-			if source.UpdateShownButtons then
-				source:UpdateShownButtons()
-			end
+			safeUpdateShownButtons(source)
 			ourBars[#ourBars + 1] = bar
 		end
 	end
@@ -311,9 +335,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			bar:SetAlpha(0)
 			bar:EnableMouse(false)
 			disableMouseRecursive(bar)
-			if bar.UpdateShownButtons then
-				bar:UpdateShownButtons()
-			end
+			safeUpdateShownButtons(bar)
 		end
 	end
 
@@ -331,9 +353,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		StanceBar:SetAlpha(0)
 		StanceBar:EnableMouse(false)
 		disableMouseRecursive(StanceBar)
-		if StanceBar.UpdateShownButtons then
-			StanceBar:UpdateShownButtons()
-		end
+		safeUpdateShownButtons(StanceBar)
 		StanceBar.quiHolder = holder
 	end
 
@@ -351,9 +371,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		PetActionBar:SetAlpha(0)
 		PetActionBar:EnableMouse(false)
 		disableMouseRecursive(PetActionBar)
-		if PetActionBar.UpdateShownButtons then
-			PetActionBar:UpdateShownButtons()
-		end
+		safeUpdateShownButtons(PetActionBar)
 		PetActionBar.quiHolder = holder
 	end
 
@@ -371,9 +389,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		PossessActionBar:SetAlpha(0)
 		PossessActionBar:EnableMouse(false)
 		disableMouseRecursive(PossessActionBar)
-		if PossessActionBar.UpdateShownButtons then
-			PossessActionBar:UpdateShownButtons()
-		end
+		safeUpdateShownButtons(PossessActionBar)
 		PossessActionBar.quiHolder = holder
 	end
 
@@ -702,7 +718,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		if eventsFrame and eventsFrame.frames then
 			for _, button in pairs(eventsFrame.frames) do
 				if button.quiBar and button.UpdateAction then
-					button:UpdateAction(true)
+					pcall(securecallfunction, button.UpdateAction, button, true)
 				end
 			end
 		end
@@ -751,9 +767,26 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				hideOverrideBar()
 			elseif addon == "Blizzard_ZoneAbility" then
 				setupZoneAbility()
+			elseif addon == "Blizzard_StatusTrackingBar" then
+				hideRegionTree(_G.StatusTrackingBarManager)
+				if _G.MainStatusTrackingBarContainer then
+					hideRegionTree(_G.MainStatusTrackingBarContainer)
+				end
+				if _G.SecondaryStatusTrackingBarContainer then
+					hideRegionTree(_G.SecondaryStatusTrackingBarContainer)
+				end
 			end
 		end
 	end)
+
+	-- Hide the 12.2 XP/reputation/honor tracking bar without tainting its frames.
+	hideRegionTree(_G.StatusTrackingBarManager)
+	if _G.MainStatusTrackingBarContainer then
+		hideRegionTree(_G.MainStatusTrackingBarContainer)
+	end
+	if _G.SecondaryStatusTrackingBarContainer then
+		hideRegionTree(_G.SecondaryStatusTrackingBarContainer)
+	end
 
 	-- Run an initial refresh after all Blizzard bars have settled.
 	C_Timer.After(0, function()

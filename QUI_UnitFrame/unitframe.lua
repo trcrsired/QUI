@@ -2,9 +2,45 @@ local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 local UnitFrame = QUI:NewModule("UnitFrame","AceEvent-3.0")
 local issecret = issecretvalue or function() return false end
 
-QUI.KillFrame(PlayerFrame)
-QUI.KillFrame(TargetFrame)
-QUI.KillFrame(PartyFrame)
+-- Hide Blizzard unit frame visuals without touching the frame objects used by
+-- CharacterFrame/PetFrame statusbars (touching those frames taints them and
+-- breaks secret value handling in 12.2).
+local function hide_unitframe_visuals(frame)
+	if not frame then
+		return
+	end
+	local regions = { frame:GetRegions() }
+	for i = 1, #regions do
+		local region = regions[i]
+		if region.SetAlpha then
+			region:SetAlpha(0)
+		end
+		if region.Hide then
+			region:Hide()
+		end
+	end
+	local children = { frame:GetChildren() }
+	for i = 1, #children do
+		local child = children[i]
+		local objType = child.GetObjectType and child:GetObjectType()
+		if objType == "PlayerModel" or objType == "DressUpModel" or objType == "Model" then
+			if child.Hide then
+				child:Hide()
+			end
+		end
+		hide_unitframe_visuals(child)
+	end
+end
+
+if PlayerFrame then
+	hide_unitframe_visuals(PlayerFrame)
+end
+if TargetFrame then
+	hide_unitframe_visuals(TargetFrame)
+end
+if PartyFrame then
+	hide_unitframe_visuals(PartyFrame)
+end
 
 local function cofunc(unit,left,...)
 	local realframe = CreateFrame("Frame",nil,UIParent)
