@@ -18,3 +18,4 @@ Libs\LibDualSpec-1.0\LibDualSpec-1.0.lua
 #@end-no-lib-strip@
 
 Init.lua
+FrameConfig.lua

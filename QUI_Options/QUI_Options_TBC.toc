@@ -1,6 +1,7 @@
 ## Interface: 20504
 ## Author: cqwrteur
 ## Title: QUI Options
+## Dependencies: QUI
 ## LoadOnDemand: 1
 ## X-QUI-MESSAGE: QUI_ChatCommand
 

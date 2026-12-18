@@ -1,6 +1,9 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 local UnitFrame = QUI:NewModule("UnitFrame","AceEvent-3.0")
 local issecret = issecretvalue or function() return false end
+local floor = math.floor
+local max = math.max
+local FrameConfig = QUI.FrameConfig
 
 -- Hide Blizzard unit frame visuals without touching the frame objects used by
 -- CharacterFrame/PetFrame statusbars (touching those frames taints them and
@@ -118,6 +121,37 @@ local function cofunc(unit,left,...)
 	local castbar_text = castbar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
 	castbar_text:SetPoint("CENTER",castbar,"CENTER",0,0)
 	castbar_text:SetFont([[FONTS\FRIZQT__.ttf]],12)
+	if FrameConfig then
+		FrameConfig:Register({
+			id = left and "unitframe_player" or "unitframe_target",
+			label = left and "Player Frame" or "Target Frame",
+			category = "unitframe",
+			order = left and 1 or 2,
+			defaults = {
+				anchor = "BOTTOM",
+				x = left and -420 or 420,
+				y = 140,
+				width = 90,
+				height = 200,
+				scale = 1,
+			},
+			fields = {
+				{ key = "width", name = "Width", type = "range", min = 30, max = 400, step = 1, bigStep = 5 },
+				{ key = "height", name = "Height", type = "range", min = 40, max = 600, step = 1, bigStep = 10 },
+				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
+			},
+			getFrame = function() return realframe end,
+			apply = function(cfg)
+				local width = max(30, tonumber(cfg.width) or 90)
+				local height = max(40, tonumber(cfg.height) or 200)
+				realframe:ClearAllPoints()
+				realframe:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
+				realframe:SetSize(width, height)
+				realframe:SetScale(tonumber(cfg.scale) or 1)
+				statusbar:SetWidth(max(8, width * 80 / 90))
+			end,
+		})
+	end
 	do
 		local tbls = {{"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_HEAL_PREDICTION","UNIT_COMBAT"},
 		{"UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_POWER_FREQUENT"},

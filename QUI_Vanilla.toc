@@ -17,3 +17,4 @@ Libs\LibSharedMedia-3.0\lib.xml
 #@end-no-lib-strip@
 
 Init.lua
+FrameConfig.lua

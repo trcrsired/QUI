@@ -28,10 +28,13 @@ local LoadAddOn = QUI_C_AddOns.LoadAddOn
 
 
 function QUI:OnInitialize()
-	self.db = LibStub("AceDB-3.0"):New("QUIDB",{profile = {}},true)
+	self.db = LibStub("AceDB-3.0"):New("QUIDB",{profile = {frames = {}}},true)
 	local LibDualSpec = LibStub('LibDualSpec-1.0',true)
 	if LibDualSpec then
 		LibDualSpec:EnhanceDatabase(self.db, "QUI")
+	end
+	if self.FrameConfig then
+		self.FrameConfig:OnDBReady()
 	end
 	self:RegisterChatCommand("QUI", "ChatCommand")
 
@@ -61,6 +64,18 @@ function QUI:OnInitialize()
 end
 
 function QUI:ChatCommand(input)
+	local options = LibStub("AceAddon-3.0"):GetAddon("QUI_Options", true)
+	if not options then
+		local loaded, reason = LoadAddOn("QUI_Options")
+		if not loaded then
+			self:Print("QUI_Options: " .. tostring(reason))
+			return
+		end
+		options = LibStub("AceAddon-3.0"):GetAddon("QUI_Options", true)
+	end
+	if options and options.QUI_ChatCommand then
+		options:QUI_ChatCommand(nil, input)
+	end
 end
 
 function QUI:ADDON_LOADED(event,addon,...)

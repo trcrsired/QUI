@@ -16,10 +16,30 @@ local wine_api_string = (gxapi ~= "D3D11" and gxapi ~= "D3D11_LEGACY") and "vkd3
 local wine_max_fps = 0
 
 local function cogameinfo()
-	local gameinfo = CreateFrame("Button",nil,UIParent)
+	local gameinfo = CreateFrame("Button","QUI_StatusFrame",UIParent)
 	gameinfo:SetPoint("TOP",UIParent,"TOP")
 	gameinfo:SetSize(100,12)
 	gameinfo:RegisterForClicks("AnyUp")
+	QUI.StatusFrame = gameinfo
+	if QUI.FrameConfig then
+		local floor = math.floor
+		QUI.FrameConfig:Register({
+			id = "status",
+			label = "Status / Info Bar",
+			category = "other",
+			order = 1,
+			defaults = { anchor = "TOP", x = 0, y = 0, scale = 1 },
+			fields = {
+				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
+			},
+			getFrame = function() return gameinfo end,
+			apply = function(cfg)
+				gameinfo:ClearAllPoints()
+				gameinfo:SetPoint(cfg.anchor or "TOP", UIParent, cfg.anchor or "TOP", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
+				gameinfo:SetScale(tonumber(cfg.scale) or 1)
+			end,
+		})
+	end
 	local font = gameinfo:CreateFontString(nil,nil,"GameFontNormalSmall")
 	font:SetPoint("CENTER",gameinfo,"CENTER")
 	font:SetFont([[FONTS\FRIZQT__.ttf]],12)

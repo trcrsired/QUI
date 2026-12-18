@@ -17,6 +17,8 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	local format = string.format
 	local floor = math.floor
 	local min = math.min
+	local max = math.max
+	local FrameConfig = QUI.FrameConfig
 
 	-- Per-frame state keyed weakly off Blizzard-owned frames. Writing custom
 	-- fields onto Blizzard frames taints those frames on 12.2, which later
@@ -208,7 +210,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		if button.HotKey then
 			button.HotKey:ClearAllPoints()
 			button.HotKey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -2)
-			button.HotKey:SetSize(math.max(1, width - 2), 10)
+			button.HotKey:SetSize(max(1, width - 2), 10)
 			button.HotKey:SetJustifyH("RIGHT")
 		end
 		if button.Name then
@@ -219,7 +221,33 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
-	local function styleActionButton(button, frameScale)
+	local function setActionButtonFonts(button, buttonSize, frameScale)
+		if not button then
+			return
+		end
+		buttonSize = tonumber(buttonSize) or BUTTON_SIZE
+		frameScale = tonumber(frameScale) or 1
+		if frameScale <= 0 then
+			frameScale = 1
+		end
+		local sizeFactor = buttonSize / BUTTON_SIZE
+		local invScale = 1 / frameScale
+		local function setTextFont(fontString, visualSize)
+			if not fontString then
+				return
+			end
+			fontString:SetFont(FONT, max(6, floor(visualSize * sizeFactor * invScale + 0.5)), "OUTLINE")
+			fontString:SetTextColor(1, 1, 1, 1)
+			if fontString.SetShadowOffset then
+				fontString:SetShadowOffset(0, 0)
+			end
+		end
+		setTextFont(button.HotKey, 12)
+		setTextFont(button.Count, 12)
+		setTextFont(button.Name, 10)
+	end
+
+	local function styleActionButton(button, frameScale, buttonSize)
 		if not button then
 			return
 		end
@@ -330,21 +358,89 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			button.AutoCastOverlay:SetSize(size, size)
 		end
 
-		local invScale = 1 / frameScale
-		local function setTextFont(fontString, visualSize)
-			if not fontString then
-				return
-			end
-			fontString:SetFont(FONT, floor(visualSize * invScale + 0.5), "OUTLINE")
-			fontString:SetTextColor(1, 1, 1, 1)
-			if fontString.SetShadowOffset then
-				fontString:SetShadowOffset(0, 0)
+		setActionButtonFonts(button, buttonSize, frameScale)
+		applyButtonTextLayout(button)
+	end
+
+	local function getBarLayout(count, cfg)
+		local size = tonumber(cfg.buttonSize) or BUTTON_SIZE
+		if size < 8 then
+			size = 8
+		end
+		local spacing = tonumber(cfg.spacing) or 0
+		if spacing < 0 then
+			spacing = 0
+		end
+		local orientation = cfg.orientation == "vertical" and "vertical" or "horizontal"
+		local step = size + spacing
+		local width, height
+		if orientation == "vertical" then
+			width = size
+			height = count * size + max(0, count - 1) * spacing
+		else
+			width = count * size + max(0, count - 1) * spacing
+			height = size
+		end
+		return width, height, size, spacing, orientation, step
+	end
+
+	local function placeBarButtons(bar, buttons, cfg)
+		local count = #buttons
+		local width, height, size, spacing, orientation, step = getBarLayout(count, cfg)
+		for i, button in ipairs(buttons) do
+			if button then
+				button:SetSize(size, size)
+				local x, y = 0, 0
+				if orientation == "vertical" then
+					y = -(i - 1) * step
+				else
+					x = (i - 1) * step
+				end
+				securePlace(button, bar, "TOPLEFT", "TOPLEFT", x, y)
+				setActionButtonFonts(button, size, 1)
 			end
 		end
-		setTextFont(button.HotKey, 12)
-		setTextFont(button.Count, 12)
-		setTextFont(button.Name, 10)
-		applyButtonTextLayout(button)
+		return width, height
+	end
+
+	local barFields = {
+		{ key = "buttonSize", name = "Button Size", type = "range", min = 16, max = 64, step = 1, bigStep = 2 },
+		{ key = "spacing", name = "Button Spacing", type = "range", min = 0, max = 20, step = 1, bigStep = 1 },
+		{ key = "orientation", name = "Direction", type = "select", values = { horizontal = "Horizontal", vertical = "Vertical" } },
+		{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
+	}
+
+	local function registerButtonBar(id, label, category, order, bar, buttons, defaults)
+		local lastGeometry
+		FrameConfig:Register({
+			id = id,
+			label = label,
+			category = category,
+			order = order,
+			defaults = defaults,
+			fields = barFields,
+			getFrame = function() return bar end,
+			moverSize = function(cfg)
+				local w, h = getBarLayout(#buttons, cfg)
+				local scale = tonumber(cfg.scale) or 1
+				return w * scale, h * scale
+			end,
+			apply = function(cfg)
+				local key = tostring(cfg.buttonSize) .. ":" .. tostring(cfg.spacing) .. ":" .. tostring(cfg.orientation)
+				if key ~= lastGeometry then
+					placeBarButtons(bar, buttons, cfg)
+					lastGeometry = key
+				end
+				local width, height = getBarLayout(#buttons, cfg)
+				bar:SetSize(width, height)
+				bar:SetScale(tonumber(cfg.scale) or 1)
+				bar:ClearAllPoints()
+				bar:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
+				for _, button in ipairs(buttons) do
+					applyButtonTextLayout(button)
+				end
+			end,
+		})
 	end
 
 	local function createBar(name, x, y, width, visibility)
@@ -374,7 +470,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		button:SetScale(1)
 		securePlace(button, bar, "TOPLEFT", "TOPLEFT", (index - 1) * BUTTON_SIZE, 0)
 		stateOf(button).bar = bar
-		styleActionButton(button, 1)
+		styleActionButton(button, 1, BUTTON_SIZE)
 	end
 
 	-- Main action bar pages. This mirrors Blizzard's ActionBarController and
@@ -419,12 +515,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	-- 6 QUI bars in the old QUI 3x2 bottom-centered layout.
 	local barDefs = {
-		{ key = "main", source = MainActionBar, name = "QUI_ActionBar1", x = 0, y = 0, main = true },
-		{ key = "page6", source = MultiBarBottomLeft, name = "QUI_ActionBar6", x = -370, y = 0, page = 6 },
-		{ key = "page5", source = MultiBarBottomRight, name = "QUI_ActionBar5", x = 370, y = 0, page = 5 },
-		{ key = "page4", source = MultiBarLeft, name = "QUI_ActionBar4", x = -370, y = 32, page = 4 },
-		{ key = "page3", source = MultiBarRight, name = "QUI_ActionBar3", x = 370, y = 32, page = 3 },
-		{ key = "page13", source = MultiBar5, name = "QUI_ActionBar13", x = 0, y = 32, page = 13 },
+		{ key = "main", source = MainActionBar, name = "QUI_ActionBar1", label = "Action Bar 1 (Main)", x = 0, y = 0, main = true, order = 10 },
+		{ key = "page6", source = MultiBarBottomLeft, name = "QUI_ActionBar6", label = "Action Bar 2 (Bottom Left)", x = -370, y = 0, page = 6, order = 11 },
+		{ key = "page5", source = MultiBarBottomRight, name = "QUI_ActionBar5", label = "Action Bar 3 (Bottom Right)", x = 370, y = 0, page = 5, order = 12 },
+		{ key = "page4", source = MultiBarLeft, name = "QUI_ActionBar4", label = "Action Bar 4 (Top Left)", x = -370, y = 32, page = 4, order = 13 },
+		{ key = "page3", source = MultiBarRight, name = "QUI_ActionBar3", label = "Action Bar 5 (Top Right)", x = 370, y = 32, page = 3, order = 14 },
+		{ key = "page13", source = MultiBar5, name = "QUI_ActionBar13", label = "Action Bar 6 (Top Center)", x = 0, y = 32, page = 13, order = 15 },
 	}
 
 	local ourBars = {}
@@ -449,9 +545,21 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			else
 				bar:Execute(("self:SetAttribute('actionpage', %d)"):format(def.page))
 			end
+			local barButtons = {}
 			for i = 1, 12 do
-				attachActionButton(source.actionButtons[i], bar, i)
+				local button = source.actionButtons[i]
+				attachActionButton(button, bar, i)
+				barButtons[i] = button
 			end
+			registerButtonBar("actionbar_" .. def.key, def.label, "actionbar", def.order, bar, barButtons, {
+				anchor = "BOTTOM",
+				x = def.x,
+				y = def.y,
+				buttonSize = BUTTON_SIZE,
+				spacing = 0,
+				scale = 1,
+				orientation = "horizontal",
+			})
 			-- Keep the Blizzard source bar alive (its events/grid logic update
 			-- the reparented buttons), but make it invisible and click-through.
 			source:SetAlpha(0)
@@ -478,45 +586,91 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
-	-- Stance bar.
-	if StanceBar and StanceBar.actionButtons then
-		local holder = createBar("QUI_StanceBar", 0, 100, 300, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
-		holder:Hide()
-		for i, button in ipairs(StanceBar.actionButtons) do
-			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			button:SetScale(1)
-			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
-			styleActionButton(button, 1)
+	local stanceHolder
+	local function updateStanceVisibility()
+		if not stanceHolder then
+			return
 		end
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = updateStanceVisibility
+			return
+		end
+		local forms = 0
+		if GetNumShapeshiftForms then
+			forms = GetNumShapeshiftForms() or 0
+		end
+		if issecretvalue and issecretvalue(forms) then
+			forms = 1
+		end
+		local visibility = forms > 0 and "[vehicleui][overridebar][petbattle][possessbar] hide; show" or "hide"
+		if stateOf(stanceHolder).visibility ~= visibility then
+			stateOf(stanceHolder).visibility = visibility
+			RegisterStateDriver(stanceHolder, "visibility", visibility)
+		end
+	end
+
+	-- Stance bar (Blizzard 12.2 StanceBar / StanceButton1-10).
+	local function setupStanceBar()
+		if not (StanceBar and StanceBar.actionButtons) or stanceHolder then
+			return
+		end
+		local buttons = {}
+		for i, button in ipairs(StanceBar.actionButtons) do
+			buttons[i] = button
+			styleActionButton(button, 1, BUTTON_SIZE)
+		end
+		stanceHolder = createBar("QUI_StanceBar", 0, 132, BUTTON_SIZE * #buttons, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
+		registerButtonBar("stancebar", "Stance Bar", "actionbar", 21, stanceHolder, buttons, {
+			anchor = "BOTTOM",
+			x = 0,
+			y = 132,
+			buttonSize = BUTTON_SIZE,
+			spacing = 0,
+			scale = 1,
+			orientation = "horizontal",
+		})
+		updateStanceVisibility()
 		StanceBar:SetAlpha(0)
 		StanceBar:EnableMouse(false)
 		disableMouseRecursive(StanceBar)
 	end
+	setupStanceBar()
 
-	-- Pet bar.
-	if PetActionBar and PetActionBar.actionButtons then
-		local holder = createBar("QUI_PetActionBar", 0, 100, 300, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
-		holder:Hide()
-		for i, button in ipairs(PetActionBar.actionButtons) do
-			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			button:SetScale(1)
-			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
-			styleActionButton(button, 1)
+	-- Pet bar (Blizzard 12.2 PetActionBar / PetActionButton1-10).
+	local petHolder
+	local function setupPetBar()
+		if not (PetActionBar and PetActionBar.actionButtons) or petHolder then
+			return
 		end
+		local buttons = {}
+		for i, button in ipairs(PetActionBar.actionButtons) do
+			buttons[i] = button
+			styleActionButton(button, 1, BUTTON_SIZE)
+		end
+		petHolder = createBar("QUI_PetActionBar", 0, 100, BUTTON_SIZE * #buttons, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
+		registerButtonBar("petbar", "Pet Bar", "actionbar", 20, petHolder, buttons, {
+			anchor = "BOTTOM",
+			x = 0,
+			y = 100,
+			buttonSize = BUTTON_SIZE,
+			spacing = 0,
+			scale = 1,
+			orientation = "horizontal",
+		})
 		PetActionBar:SetAlpha(0)
 		PetActionBar:EnableMouse(false)
 		disableMouseRecursive(PetActionBar)
 	end
+	setupPetBar()
 
 	-- Possess bar.
 	if PossessActionBar and PossessActionBar.actionButtons then
 		local holder = createBar("QUI_PossessActionBar", 0, 100, 60, "[possessbar] show; hide")
-		holder:Hide()
 		for i, button in ipairs(PossessActionBar.actionButtons) do
 			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 			button:SetScale(1)
 			securePlace(button, holder, "TOPLEFT", "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
-			styleActionButton(button, 1)
+			styleActionButton(button, 1, BUTTON_SIZE)
 		end
 		PossessActionBar:SetAlpha(0)
 		PossessActionBar:EnableMouse(false)
@@ -800,6 +954,29 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	setupZoneAbility()
 	setupVehicleLeave()
 
+	local function registerHolderEntry(id, label, holder, defaults, order)
+		FrameConfig:Register({
+			id = id,
+			label = label,
+			category = "actionbar",
+			order = order,
+			defaults = defaults,
+			fields = {
+				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
+			},
+			getFrame = function() return holder end,
+			apply = function(cfg)
+				holder:ClearAllPoints()
+				holder:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
+				holder:SetScale(tonumber(cfg.scale) or 1)
+			end,
+		})
+	end
+	registerHolderEntry("extraAction", "Extra Action Button", extraHolder, { anchor = "BOTTOM", x = 630, y = 0, scale = 1 }, 23)
+	registerHolderEntry("zoneAbility", "Zone Ability Button", zoneHolder, { anchor = "BOTTOM", x = 0, y = 170, scale = 1 }, 24)
+	registerHolderEntry("vehicleLeave", "Vehicle Leave Button", leaveHolder, { anchor = "BOTTOM", x = -630, y = 0, scale = 1 }, 25)
+	registerHolderEntry("vehiclePitch", "Vehicle Pitch Buttons", pitchHolder, { anchor = "BOTTOM", x = -630, y = 36, scale = 1 }, 26)
+
 	local function updateExtraHotkey()
 		local button = _G.ExtraActionButton1
 		local buttonState = button and stateOf(button)
@@ -845,12 +1022,22 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		"UPDATE_OVERRIDE_ACTIONBAR",
 		"UPDATE_SHAPESHIFT_FORM",
 		"UPDATE_SHAPESHIFT_FORMS",
+		"UPDATE_SHAPESHIFT_COOLDOWN",
 		"UPDATE_POSSESS_BAR",
+		"PET_BAR_UPDATE",
+		"PET_BAR_UPDATE_USABLE",
+		"PET_UI_UPDATE",
 		"UNIT_ENTERED_VEHICLE",
 		"UNIT_EXITED_VEHICLE",
 		"VEHICLE_UPDATE",
 		"PLAYER_ENTERING_WORLD",
 		"UPDATE_BINDINGS",
+	}
+	local textOnlyEvents = {
+		UPDATE_SHAPESHIFT_COOLDOWN = true,
+		PET_BAR_UPDATE = true,
+		PET_BAR_UPDATE_USABLE = true,
+		PET_UI_UPDATE = true,
 	}
 
 	local function refreshActionButtons()
@@ -873,6 +1060,23 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		watcher:RegisterEvent(event)
 	end
 	watcher:SetScript("OnEvent", function(_, event, ...)
+		if textOnlyEvents[event] then
+			if event ~= "UPDATE_SHAPESHIFT_COOLDOWN" then
+				C_Timer.After(0, function()
+					for button in pairs(styledButtons) do
+						applyButtonTextLayout(button)
+					end
+					updateStanceHotkeys()
+				end)
+			end
+			if event == "UPDATE_SHAPESHIFT_FORMS" or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_ENTERING_WORLD" then
+				updateStanceVisibility()
+			end
+			return
+		end
+		if event == "UPDATE_SHAPESHIFT_FORMS" or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_ENTERING_WORLD" then
+			updateStanceVisibility()
+		end
 		if event == "UPDATE_BINDINGS" then
 			updateStanceHotkeys()
 			if ExtraActionButton1 and ExtraActionButton1.HotKey then
@@ -917,6 +1121,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				hideOverrideBar()
 			elseif addon == "Blizzard_ZoneAbility" then
 				setupZoneAbility()
+			elseif addon == "Blizzard_ActionBar" then
+				setupStanceBar()
+				setupPetBar()
 			elseif addon == "Blizzard_StatusTrackingBar" then
 				hideRegionTree(_G.StatusTrackingBarManager)
 				if _G.MainStatusTrackingBarContainer then
