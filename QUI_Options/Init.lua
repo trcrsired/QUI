@@ -129,7 +129,6 @@ local function buildOptionsTable()
 	local options = {
 		type = "group",
 		name = "QUI",
-		childGroups = "tree",
 		args = {},
 	}
 
@@ -212,21 +211,13 @@ end
 function QUI_Options:OnInitialize()
 	self.options = buildOptionsTable()
 	AceConfig:RegisterOptionsTable("QUI", self.options, nil)
-	local frame, categoryID = AceConfigDialog:AddToBlizOptions("QUI", "QUI")
 	self._initialized = true
-	self.blizOptions = categoryID or (frame and frame.name) or "QUI"
 	QUI.db.RegisterCallback(self, "OnProfileChanged")
 	QUI.db.RegisterCallback(self, "OnProfileCopied", "OnProfileChanged")
 	QUI.db.RegisterCallback(self, "OnProfileReset", "OnProfileChanged")
 end
 
 function QUI_Options:OpenOptions()
-	if Settings and Settings.OpenToCategory and self.blizOptions then
-		local ok = pcall(Settings.OpenToCategory, self.blizOptions)
-		if ok then
-			return
-		end
-	end
 	AceConfigDialog:Open("QUI")
 end
 
