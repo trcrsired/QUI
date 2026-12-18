@@ -22,6 +22,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- fields onto Blizzard frames taints those frames on 12.2, which later
 	-- taints their own secure event handlers (cooldowns, spell alerts, etc.).
 	local frameState = setmetatable({}, { __mode = "k" })
+	local styledButtons = setmetatable({}, { __mode = "k" })
 	local function stateOf(frame)
 		local state = frameState[frame]
 		if not state then
@@ -194,6 +195,30 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		region:SetAllPoints(button)
 	end
 
+	local function applyButtonTextLayout(button)
+		if not button then
+			return
+		end
+		local width = button:GetWidth()
+		if button.Count then
+			button.Count:ClearAllPoints()
+			button.Count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 3)
+			button.Count:SetJustifyH("RIGHT")
+		end
+		if button.HotKey then
+			button.HotKey:ClearAllPoints()
+			button.HotKey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -2)
+			button.HotKey:SetSize(math.max(1, width - 2), 10)
+			button.HotKey:SetJustifyH("RIGHT")
+		end
+		if button.Name then
+			button.Name:ClearAllPoints()
+			button.Name:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 3)
+			button.Name:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 3)
+			button.Name:SetJustifyH("CENTER")
+		end
+	end
+
 	local function styleActionButton(button, frameScale)
 		if not button then
 			return
@@ -203,6 +228,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			return
 		end
 		buttonState.styled = true
+		styledButtons[button] = true
 		frameScale = frameScale or 1
 
 		local icon = button.icon
@@ -211,7 +237,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			icon:SetAllPoints(button)
 			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 			if icon.SetDrawLayer then
-				icon:SetDrawLayer("ARTWORK", 0)
+				-- Keep the icon on Blizzard's BACKGROUND layer so the child
+				-- cooldown frame and its swipe/edge ring render above it.
+				icon:SetDrawLayer("BACKGROUND", 0)
 			end
 		end
 
@@ -288,7 +316,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				cooldown:SetDrawBling(false)
 			end
 			if cooldown.SetDrawEdge then
-				cooldown:SetDrawEdge(false)
+				cooldown:SetDrawEdge(true)
 			end
 		end
 		setupCooldown(button.cooldown)
@@ -316,12 +344,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		setTextFont(button.HotKey, 12)
 		setTextFont(button.Count, 12)
 		setTextFont(button.Name, 10)
-		if button.HotKey and button.HotKey.SetSize then
-			button.HotKey:SetSize(math.max(1, button:GetWidth() - 8), 0)
-		end
-		if button.Name and button.Name.SetSize then
-			button.Name:SetSize(math.max(1, button:GetWidth() - 2), 10)
-		end
+		applyButtonTextLayout(button)
 	end
 
 	local function createBar(name, x, y, width, visibility)
@@ -600,7 +623,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 					if button.Cooldown then
 						button.Cooldown:ClearAllPoints()
 						button.Cooldown:SetAllPoints(button.Icon or button)
-						if button.Cooldown.SetDrawEdge then button.Cooldown:SetDrawEdge(false) end
+						if button.Cooldown.SetDrawEdge then button.Cooldown:SetDrawEdge(true) end
 					end
 					if button.ChargeCooldown then
 						button.ChargeCooldown:ClearAllPoints()
@@ -831,6 +854,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	}
 
 	local function refreshActionButtons()
+		for button in pairs(styledButtons) do
+			applyButtonTextLayout(button)
+		end
 		local eventsFrame = _G.ActionBarButtonEventsFrame
 		if eventsFrame and eventsFrame.frames then
 			for _, button in pairs(eventsFrame.frames) do
@@ -860,6 +886,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 					ExtraActionButton1.HotKey:Show()
 				end
 			end
+			C_Timer.After(0, function()
+				for button in pairs(styledButtons) do
+					applyButtonTextLayout(button)
+				end
+				updateStanceHotkeys()
+			end)
 			return
 		end
 		if event == "ADDON_LOADED" then

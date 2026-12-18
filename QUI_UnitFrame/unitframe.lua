@@ -104,6 +104,9 @@ local function cofunc(unit,left,...)
 	local healthtext = statusbar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
 	healthtext:SetPoint("BOTTOM",statusbar,"TOP",0,0)
 	healthtext:SetFont([[FONTS\FRIZQT__.ttf]],12)
+	local healthtext_damaged = statusbar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+	healthtext_damaged:SetPoint("BOTTOM",statusbar,"TOP",0,0)
+	healthtext_damaged:SetFont([[FONTS\FRIZQT__.ttf]],12)
 	
 	local resourcetext = resourcebar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
 	resourcetext:SetPoint("CENTER",resourcebar,"CENTER",0,0)
@@ -150,6 +153,29 @@ local function cofunc(unit,left,...)
 	local class_colors = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
 	local tag,event,arg1,arg2,arg3,arg4,arg5 = 0,nil,unit
 	local lastguid
+	-- 12.2 returns UnitHealth/UnitHealthPercent as secret Quantity values even
+	-- for the player. Use Lua curves so widget setters can consume the secret
+	-- values without tainted comparisons/arithmetic.
+	local full_health_curve, damaged_health_curve, health_percent_curve
+	if C_CurveUtil and C_CurveUtil.CreateCurve and UnitHealthPercent then
+		full_health_curve = C_CurveUtil.CreateCurve()
+		full_health_curve:SetType(Enum.LuaCurveType.Step)
+		full_health_curve:AddPoint(0, 0)
+		full_health_curve:AddPoint(1, 1)
+
+		damaged_health_curve = C_CurveUtil.CreateCurve()
+		damaged_health_curve:SetType(Enum.LuaCurveType.Step)
+		damaged_health_curve:AddPoint(0, 1)
+		damaged_health_curve:AddPoint(1, 0)
+
+		health_percent_curve = CurveConstants and CurveConstants.ScaleTo100
+		if not health_percent_curve then
+			health_percent_curve = C_CurveUtil.CreateCurve()
+			health_percent_curve:SetType(Enum.LuaCurveType.Linear)
+			health_percent_curve:AddPoint(0, 0)
+			health_percent_curve:AddPoint(1, 100)
+		end
+	end
 	local resource_pool = CreateFramePool("StatusBar",frame)
 	local UnitPowerMax = UnitPowerMax
 	local UnitPower = UnitPower
@@ -186,36 +212,61 @@ local function cofunc(unit,left,...)
 			end
 			local healthmax = UnitHealthMax(unit)
 			local health = UnitHealth(unit)
-			local health_secret = issecret(healthmax) or issecret(health)
-			if not health_secret and healthmax==health then
+			if full_health_curve and UnitHealthPercent then
+				local full_alpha = UnitHealthPercent(unit, true, full_health_curve) or 1
+				local damaged_alpha = UnitHealthPercent(unit, true, damaged_health_curve) or 1
+				local health_percent = UnitHealthPercent(unit, true, health_percent_curve) or 0
+
 				playermodel:Show()
-				statusbar:SetStatusBarColor(0,0,0,0)
-				healthtext:SetText(healthmax)
-			else
-				playermodel:Hide()
-				if health_secret then
-					healthtext:SetText("")
-				else
-					healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r",health,healthmax,100*health/healthmax)
-				end
+				playermodel:SetAlpha(full_alpha)
+				healthtext:SetAlpha(full_alpha)
+				healthtext_damaged:SetAlpha(damaged_alpha)
+
 				local _,class = UnitClass(unit)
+				local cr, cg, cb = 0, 0, 0
 				if class and not issecret(class) then
 					local color = class_colors[class]
 					if color then
-						statusbar:SetStatusBarColor(color.r,color.g,color.b,1)
+						cr, cg, cb = color.r, color.g, color.b
+					end
+				end
+				statusbar:SetStatusBarColor(cr, cg, cb, damaged_alpha)
+				statusbar:SetMinMaxValues(0, healthmax)
+				statusbar:SetValue(health)
+				healthtext:SetFormattedText("%d", healthmax)
+				healthtext_damaged:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r", health, healthmax, health_percent)
+			else
+				local health_secret = issecret(healthmax) or issecret(health)
+				if not health_secret and healthmax==health then
+					playermodel:Show()
+					statusbar:SetStatusBarColor(0,0,0,0)
+					healthtext:SetText(healthmax)
+				else
+					playermodel:Hide()
+					if health_secret then
+						healthtext:SetText("")
+					else
+						healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r",health,healthmax,100*health/healthmax)
+					end
+					local _,class = UnitClass(unit)
+					if class and not issecret(class) then
+						local color = class_colors[class]
+						if color then
+							statusbar:SetStatusBarColor(color.r,color.g,color.b,1)
+						else
+							statusbar:SetStatusBarColor(0,0,0,1)
+						end
 					else
 						statusbar:SetStatusBarColor(0,0,0,1)
 					end
-				else
-					statusbar:SetStatusBarColor(0,0,0,1)
 				end
-			end
-			if health_secret then
-				pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
-				pcall(statusbar.SetValue, statusbar, health)
-			else
-				statusbar:SetMinMaxValues(0,healthmax)
-				statusbar:SetValue(health)
+				if health_secret then
+					pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
+					pcall(statusbar.SetValue, statusbar, health)
+				else
+					statusbar:SetMinMaxValues(0,healthmax)
+					statusbar:SetValue(health)
+				end
 			end
 		end
 		if tag ~= 1 and tag ~= 4 then
