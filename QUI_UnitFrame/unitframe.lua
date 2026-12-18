@@ -5,45 +5,86 @@ local floor = math.floor
 local max = math.max
 local FrameConfig = QUI.FrameConfig
 
--- Hide Blizzard unit frame visuals without touching the frame objects used by
--- CharacterFrame/PetFrame statusbars (touching those frames taints them and
--- breaks secret value handling in 12.2).
-local function hide_unitframe_visuals(frame)
-	if not frame then
+-- Completely hide Blizzard's own unit frames on 12.2. Their update code
+-- re-shows portraits/artwork/textures continuously, so region-only hiding
+-- does not stick. Move each frame under the hidden QUI.UIHider parent and
+-- stop its event updates so it can neither redraw nor reappear.
+local hiddenUnitFrames = setmetatable({}, { __mode = "k" })
+local hideHooked = setmetatable({}, { __mode = "k" })
+local function hide_blizzard_unitframe(frame)
+	if not frame or hiddenUnitFrames[frame] then
 		return
 	end
-	local regions = { frame:GetRegions() }
-	for i = 1, #regions do
-		local region = regions[i]
-		if region.SetAlpha then
-			region:SetAlpha(0)
+	if InCombatLockdown() then
+		-- Retry once combat ends; unit frame hiding is not allowed in combat.
+		if not UnitFrame._hideWatcher then
+			local f = CreateFrame("Frame")
+			f:RegisterEvent("PLAYER_REGEN_ENABLED")
+			f:SetScript("OnEvent", function()
+				if InCombatLockdown() then
+					return
+				end
+				f:UnregisterEvent("PLAYER_REGEN_ENABLED")
+				UnitFrame._hideWatcher = nil
+				for target in pairs(hiddenUnitFrames) do
+					hide_blizzard_unitframe(target)
+				end
+			end)
+			UnitFrame._hideWatcher = f
 		end
-		if region.Hide then
-			region:Hide()
-		end
+		-- Mark pending but allow retry: use a separate weak-key marker value.
+		hiddenUnitFrames[frame] = false
+		return
 	end
-	local children = { frame:GetChildren() }
-	for i = 1, #children do
-		local child = children[i]
-		local objType = child.GetObjectType and child:GetObjectType()
-		if objType == "PlayerModel" or objType == "DressUpModel" or objType == "Model" then
-			if child.Hide then
-				child:Hide()
+	if hiddenUnitFrames[frame] == false then
+		hiddenUnitFrames[frame] = nil
+	end
+	hiddenUnitFrames[frame] = true
+	if frame.UnregisterAllEvents then
+		frame:UnregisterAllEvents()
+	end
+	if frame.SetScript then
+		frame:SetScript("OnEvent", nil)
+		frame:SetScript("OnUpdate", nil)
+	end
+	if frame.EnableMouse then
+		frame:EnableMouse(false)
+	end
+	frame:SetParent(QUI.UIHider)
+	frame:Hide()
+	if frame.SetAlpha then
+		frame:SetAlpha(0)
+	end
+	if not hideHooked[frame] then
+		hideHooked[frame] = true
+		hooksecurefunc(frame, "Show", function(self)
+			if not InCombatLockdown() then
+				self:Hide()
 			end
-		end
-		hide_unitframe_visuals(child)
+		end)
+		hooksecurefunc(frame, "SetShown", function(self, shown)
+			if shown and not InCombatLockdown() then
+				self:Hide()
+			end
+		end)
 	end
 end
 
-if PlayerFrame then
-	hide_unitframe_visuals(PlayerFrame)
+for _, name in ipairs({ "PlayerFrame", "TargetFrame", "PartyFrame" }) do
+	hide_blizzard_unitframe(_G[name])
 end
-if TargetFrame then
-	hide_unitframe_visuals(TargetFrame)
-end
-if PartyFrame then
-	hide_unitframe_visuals(PartyFrame)
-end
+
+-- If Blizzard_UnitFrame loads/changes after this addon, hide discovered
+-- frames on ADDON_LOADED as well.
+local unitFrameHiderEvent = CreateFrame("Frame")
+unitFrameHiderEvent:RegisterEvent("ADDON_LOADED")
+unitFrameHiderEvent:SetScript("OnEvent", function(self, event, addon)
+	if addon == "Blizzard_UnitFrame" or addon == "Blizzard_CompactUnitFrameProfiles" then
+		for _, name in ipairs({ "PlayerFrame", "TargetFrame", "PartyFrame" }) do
+			hide_blizzard_unitframe(_G[name])
+		end
+	end
+end)
 
 local function cofunc(unit,left,...)
 	local realframe = CreateFrame("Frame",nil,UIParent)

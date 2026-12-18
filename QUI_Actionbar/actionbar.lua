@@ -720,7 +720,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		frame:SetScale(extraScale)
 		frame:SetFrameStrata("MEDIUM")
 		frame:SetFrameLevel(51)
-		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= extraHolder then
 				securePlace(self, extraHolder, "CENTER", "CENTER", 0, 0)
@@ -731,8 +730,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				ExtraAbilityContainer:SetScript("OnShow", nil)
 				ExtraAbilityContainer:SetScript("OnUpdate", nil)
 			end
-			ExtraAbilityContainer.OnUpdate = nil
-			ExtraAbilityContainer.IsLayoutFrame = nil
 			if not stateOf(ExtraAbilityContainer).hooked then
 				stateOf(ExtraAbilityContainer).hooked = true
 				hooksecurefunc(ExtraAbilityContainer, "AddFrame", function(_, addedFrame)
@@ -815,7 +812,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		securePlace(frame, zoneHolder, nil, nil, 0, 0, true)
 		frame:SetFrameLevel(51)
-		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= zoneHolder then
 				securePlace(self, zoneHolder, nil, nil, 0, 0, true)
@@ -1047,17 +1043,13 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	}
 
 	local function refreshActionButtons()
+		-- Never call Blizzard's ActionButton mixin UpdateAction/Update from
+		-- addon context in 12.2: those methods write mixin state and
+		-- SetAttribute/protected cooldown state, which taints later secure
+		-- OnEvent/OnShow execution of Blizzard's own action buttons. Only
+		-- refresh our own text layout; Blizzard's events update the buttons.
 		for button in pairs(styledButtons) do
 			applyButtonTextLayout(button)
-		end
-		local eventsFrame = _G.ActionBarButtonEventsFrame
-		if eventsFrame and eventsFrame.frames then
-			for _, button in pairs(eventsFrame.frames) do
-				local buttonState = frameState[button]
-				if buttonState and buttonState.bar and button.UpdateAction then
-					pcall(securecallfunction, button.UpdateAction, button, true)
-				end
-			end
 		end
 	end
 

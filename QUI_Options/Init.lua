@@ -219,7 +219,8 @@ function QUI_Options:OnInitialize()
 end
 
 function QUI_Options:QUI_ChatCommand(message, input)
-	input = input and input:trim() or ""
+	input = input or ""
+	input = input:gsub("^%s+", ""):gsub("%s+$", "")
 	if input == "" then
 		AceConfigDialog:Open("QUI")
 		return
