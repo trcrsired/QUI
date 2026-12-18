@@ -517,11 +517,11 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- Any special state triggers the restricted snippet, which resolves the
 	-- actual actionpage via C_ActionBar (same approach as ElvUI). This avoids
 	-- relying on bonusbar:5 macro parsing for skyriding/bonus bar 11.
-	local pageCondition = "[overridebar] 0; [vehicleui] 0; [shapeshift] 0; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6;"
+	local pageCondition = "[overridebar] 99; [vehicleui] 98; [shapeshift] 97; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6;"
 	if classPaging[playerClass] then
 		pageCondition = pageCondition .. " " .. classPaging[playerClass]
 	end
-	pageCondition = pageCondition .. " [bonusbar] 0; [mounted] 0; 1"
+	pageCondition = pageCondition .. " [bonusbar:5] 11; [bonusbar:11] 11; [bonusbar] 96; [mounted] 95; 1"
 
 	local function getCurrentMainPage()
 		if C_ActionBar then
@@ -574,16 +574,23 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				-- (this is what makes skyriding bonusbar 5 / page 11 show).
 				bar:SetAttribute("_onstate-page", [[
 					local page = tonumber(newstate) or 1
-					if HasVehicleActionBar and HasVehicleActionBar() then
-						page = GetVehicleBarIndex and GetVehicleBarIndex() or page
-					elseif HasOverrideActionBar and HasOverrideActionBar() then
-						page = GetOverrideBarIndex and GetOverrideBarIndex() or page
-					elseif HasTempShapeshiftActionBar and HasTempShapeshiftActionBar() then
-						page = GetTempShapeshiftBarIndex and GetTempShapeshiftBarIndex() or page
-					elseif HasBonusActionBar and HasBonusActionBar() then
-						page = GetBonusBarIndex and GetBonusBarIndex() or page
-					elseif GetBonusBarOffset and (GetBonusBarOffset() or 0) > 0 then
-						page = GetBonusBarIndex and GetBonusBarIndex() or page
+					if page == 99 then
+						page = tonumber(GetOverrideBarIndex and GetOverrideBarIndex()) or 1
+					elseif page == 98 then
+						page = tonumber(GetVehicleBarIndex and GetVehicleBarIndex()) or 1
+					elseif page == 97 then
+						page = tonumber(GetTempShapeshiftBarIndex and GetTempShapeshiftBarIndex()) or 1
+					elseif page == 96 or page == 95 then
+						local off = tonumber(GetBonusBarOffset and GetBonusBarOffset()) or 0
+						if off > 0 then
+							page = tonumber(GetBonusBarIndex and GetBonusBarIndex()) or (6 + off)
+						elseif page == 96 then
+							-- Bonus bar macro is true; C_ActionBar may not have
+							-- flipped yet during the same event. Skyriding is 11.
+							page = 11
+						else
+							page = 1
+						end
 					end
 					if page < 1 then page = 1 end
 					self:SetAttribute("actionpage", page)
