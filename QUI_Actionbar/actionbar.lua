@@ -398,6 +398,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				end
 				securePlace(button, bar, "TOPLEFT", "TOPLEFT", x, y)
 				setActionButtonFonts(button, size, 1)
+				if button.AutoCastOverlay then
+					local autoSize = max(8, floor(size * 0.8 + 0.5))
+					button.AutoCastOverlay:ClearAllPoints()
+					button.AutoCastOverlay:SetPoint("CENTER", button, "CENTER", 0, 0)
+					button.AutoCastOverlay:SetSize(autoSize, autoSize)
+				end
 			end
 		end
 		return width, height
