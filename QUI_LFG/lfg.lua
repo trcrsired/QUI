@@ -37,10 +37,25 @@ local function skinbutton(button)
 	button:HookScript("OnLeave", SetOriginalBackdrop)
 end
 
-QUI:RegisterMessage("LFG_QUEST_BUTTON",function(message,button,questID,block)
+local function skin_quest_group_button(button)
+	if button == nil then
+		return
+	end
 	button:SetSize(22,22)
 	skinbutton(button)
+end
+
+QUI:RegisterMessage("LFG_QUEST_BUTTON",function(message,button,questID,block)
+	skin_quest_group_button(button)
 end)
+
+-- Current Blizzard ObjectiveTracker creates its own QuestObjectiveFindGroupButton
+-- through the right-edge frame system and no longer emits LFG_QUEST_BUTTON.
+if QuestObjectiveFindGroupButtonMixin and QuestObjectiveFindGroupButtonMixin.SetUp then
+	hooksecurefunc(QuestObjectiveFindGroupButtonMixin, "SetUp", function(button)
+		skin_quest_group_button(button)
+	end)
+end
 
 local function skineditbox(w)
 	if w == nil then
