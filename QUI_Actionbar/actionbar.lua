@@ -1,8 +1,758 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
--- 12.2 moved the action bars to Blizzard_ActionBar and replaced
--- MainMenuBar/MainMenuBarArtFrame with MainActionBar. The old custom bars
--- below cannot drive the new templates safely, so keep Blizzard's bar.
-if MainActionBar then return end
+
+-- WoW 12.2 replaced the old MainMenuBar/action button setup with the new
+-- Blizzard_ActionBar frames and ActionBarButtonTemplate. Take those buttons
+-- over into QUI transparent bars instead of trying to drive the removed
+-- action bar APIs from scratch.
+if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and MultiBarBottomLeft.actionButtons then
+	local ActionBar = QUI:NewModule("ActionBar", "AceEvent-3.0")
+
+	local CreateFrame = CreateFrame
+	local UIParent = UIParent
+	local C_ActionBar = C_ActionBar
+	local GetBindingKey = GetBindingKey
+	local GetBindingText = GetBindingText
+	local InCombatLockdown = InCombatLockdown
+	local format = string.format
+	local floor = math.floor
+	local min = math.min
+
+	local FONT = STANDARD_TEXT_FONT or [[Fonts\FRIZQT__.TTF]]
+	local WHITE8X8 = [[Interface\Buttons\WHITE8X8]]
+
+	local BUTTON_SIZE = 30
+	local BAR_WIDTH = BUTTON_SIZE * 12
+	local BAR_HEIGHT = BUTTON_SIZE
+
+	local function callBarIndex(name, fallback)
+		if C_ActionBar and C_ActionBar[name] then
+			local ok, value = pcall(C_ActionBar[name])
+			if ok and value and value ~= 0 then
+				return value
+			end
+		end
+		if _G[name] then
+			local ok, value = pcall(_G[name])
+			if ok and value and value ~= 0 then
+				return value
+			end
+		end
+		return fallback
+	end
+
+	local function hideRegion(region)
+		if region then
+			if region.SetAlpha then
+				region:SetAlpha(0)
+			end
+			if region.Hide then
+				region:Hide()
+			end
+		end
+	end
+
+	local function disableMouseRecursive(frame)
+		if not frame then
+			return
+		end
+		if frame.EnableMouse then
+			frame:EnableMouse(false)
+		end
+		local children = { frame:GetChildren() }
+		for _, child in ipairs(children) do
+			disableMouseRecursive(child)
+		end
+	end
+
+	local function styleOverlay(region, button, r, g, b, a)
+		if not region then
+			return
+		end
+		if region.SetTexture then
+			region:SetTexture(WHITE8X8)
+		end
+		if region.SetTexCoord then
+			region:SetTexCoord(0, 1, 0, 1)
+		end
+		if region.SetVertexColor then
+			region:SetVertexColor(r, g, b, a)
+		end
+		region:ClearAllPoints()
+		region:SetAllPoints(button)
+	end
+
+	local function styleActionButton(button, frameScale)
+		if not button or button.quiStyled then
+			return
+		end
+		button.quiStyled = true
+		frameScale = frameScale or 1
+
+		local icon = button.icon
+		if icon then
+			icon:ClearAllPoints()
+			icon:SetAllPoints(button)
+			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			if icon.SetDrawLayer then
+				icon:SetDrawLayer("ARTWORK", 0)
+			end
+		end
+
+		-- Remove Blizzard's icon frame art.
+		hideRegion(button.IconMask)
+		hideRegion(button.SlotBackground)
+		hideRegion(button.SlotArt)
+		hideRegion(button.Border)
+		hideRegion(button.style)
+		hideRegion(button.NormalTexture)
+		hideRegion(button.PushedTexture)
+		if button.GetNormalTexture then
+			local normal = button:GetNormalTexture()
+			if normal and normal ~= button.NormalTexture then
+				hideRegion(normal)
+			end
+		end
+
+		local highlight = button.HighlightTexture or (button.GetHighlightTexture and button:GetHighlightTexture())
+		if highlight then
+			styleOverlay(highlight, button, 1, 1, 1, 0.22)
+		end
+		local checked = button.CheckedTexture or (button.GetCheckedTexture and button:GetCheckedTexture())
+		if checked then
+			styleOverlay(checked, button, 1, 1, 1, 0.30)
+		end
+		if button.SpellHighlightTexture then
+			styleOverlay(button.SpellHighlightTexture, button, 1, 0.82, 0, 0.35)
+		end
+		if button.NewActionTexture then
+			styleOverlay(button.NewActionTexture, button, 0.2, 1, 0.2, 0.35)
+		end
+		if button.Flash then
+			styleOverlay(button.Flash, button, 1, 0.1, 0.1, 0.35)
+		end
+		if button.InsufficientResourceFlash then
+			styleOverlay(button.InsufficientResourceFlash, button, 1, 0.1, 0.1, 0.35)
+		end
+		if button.QuickKeybindHighlightTexture then
+			button.QuickKeybindHighlightTexture:ClearAllPoints()
+			button.QuickKeybindHighlightTexture:SetAllPoints(button)
+		end
+
+		local cooldownIcon = icon or button
+		local function setupCooldown(cooldown)
+			if not cooldown then
+				return
+			end
+			cooldown:ClearAllPoints()
+			cooldown:SetAllPoints(cooldownIcon)
+			if cooldown.SetDrawBling then
+				cooldown:SetDrawBling(false)
+			end
+			if cooldown.SetDrawEdge then
+				cooldown:SetDrawEdge(false)
+			end
+		end
+		setupCooldown(button.cooldown)
+		setupCooldown(button.lossOfControlCooldown)
+		setupCooldown(button.chargeCooldown)
+
+		if button.AutoCastOverlay then
+			local size = floor(min(button:GetWidth(), button:GetHeight()) * 0.8)
+			button.AutoCastOverlay:ClearAllPoints()
+			button.AutoCastOverlay:SetPoint("CENTER", button, "CENTER", 0, 0)
+			button.AutoCastOverlay:SetSize(size, size)
+		end
+
+		local invScale = 1 / frameScale
+		local function setTextFont(fontString, visualSize)
+			if not fontString then
+				return
+			end
+			fontString:SetFont(FONT, floor(visualSize * invScale + 0.5), "OUTLINE")
+			fontString:SetTextColor(1, 1, 1, 1)
+			if fontString.SetShadowOffset then
+				fontString:SetShadowOffset(0, 0)
+			end
+		end
+		setTextFont(button.HotKey, 12)
+		setTextFont(button.Count, 12)
+		setTextFont(button.Name, 10)
+	end
+
+	local function createBar(name, x, y, width, visibility)
+		local bar = CreateFrame("Frame", name, UIParent, "SecureHandlerStateTemplate")
+		bar:SetSize(width, BAR_HEIGHT)
+		bar:SetPoint("BOTTOM", UIParent, "BOTTOM", x, y)
+		bar:SetFrameStrata("MEDIUM")
+		bar:SetFrameLevel(50)
+		bar:SetAttribute("_onstate-visibility", [[
+			if newstate == 'hide' then
+				self:Hide()
+			else
+				self:Show()
+			end
+		]])
+		if visibility then
+			RegisterStateDriver(bar, "visibility", visibility)
+		end
+		return bar
+	end
+
+	local function attachActionButton(button, bar, index)
+		if not button then
+			return
+		end
+		button:SetParent(bar)
+		button:ClearAllPoints()
+		button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+		button:SetScale(1)
+		button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * BUTTON_SIZE, 0)
+		button.quiBar = bar
+		styleActionButton(button, 1)
+	end
+
+	-- Main action bar pages. This mirrors Blizzard's ActionBarController and
+	-- also covers vehicle/dragonriding, override and bonus bars.
+	local overrideIndex = callBarIndex("GetOverrideBarIndex", 18)
+	local vehicleIndex = callBarIndex("GetVehicleBarIndex", 16)
+	local tempShapeIndex = callBarIndex("GetTempShapeshiftBarIndex", 17)
+	local _, playerClass = UnitClass("player")
+	local classPaging = {
+		ROGUE = "[bonusbar:1] 7;",
+		DRUID = "[bonusbar:1,nostealth] 7; [bonusbar:1,stealth] 8; [bonusbar:2] 10; [bonusbar:3] 9; [bonusbar:4] 10;",
+		PRIEST = "[form:1, spec:3] 7;",
+		EVOKER = "[bonusbar:1] 7;",
+	}
+	local pageCondition = format(
+		"[overridebar] %d; [vehicleui] %d; [shapeshift] %d; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; [bonusbar:5] 11;",
+		overrideIndex, vehicleIndex, tempShapeIndex)
+	if classPaging[playerClass] then
+		pageCondition = pageCondition .. " " .. classPaging[playerClass]
+	end
+	pageCondition = pageCondition .. " 1"
+
+	local function getCurrentMainPage()
+		if C_ActionBar then
+			if C_ActionBar.HasVehicleActionBar and C_ActionBar.HasVehicleActionBar() then
+				return vehicleIndex
+			end
+			if C_ActionBar.HasOverrideActionBar and C_ActionBar.HasOverrideActionBar() then
+				return overrideIndex
+			end
+			if C_ActionBar.HasTempShapeshiftActionBar and C_ActionBar.HasTempShapeshiftActionBar() then
+				return tempShapeIndex
+			end
+			local page = C_ActionBar.GetActionBarPage and C_ActionBar.GetActionBarPage() or 1
+			if page == 1 and C_ActionBar.HasBonusActionBar and C_ActionBar.HasBonusActionBar() then
+				return callBarIndex("GetBonusBarIndex", 7)
+			end
+			return page
+		end
+		return 1
+	end
+
+	-- 6 QUI bars in the old QUI 3x2 bottom-centered layout.
+	local barDefs = {
+		{ key = "main", source = MainActionBar, name = "QUI_ActionBar1", x = 0, y = 0, main = true },
+		{ key = "page6", source = MultiBarBottomLeft, name = "QUI_ActionBar6", x = -370, y = 0, page = 6 },
+		{ key = "page5", source = MultiBarBottomRight, name = "QUI_ActionBar5", x = 370, y = 0, page = 5 },
+		{ key = "page4", source = MultiBarLeft, name = "QUI_ActionBar4", x = -370, y = 32, page = 4 },
+		{ key = "page3", source = MultiBarRight, name = "QUI_ActionBar3", x = 370, y = 32, page = 3 },
+		{ key = "page13", source = MultiBar5, name = "QUI_ActionBar13", x = 0, y = 32, page = 13 },
+	}
+
+	local ourBars = {}
+	local mainBar
+	for _, def in ipairs(barDefs) do
+		local source = def.source
+		if source and source.actionButtons then
+			local visibility
+			if def.main then
+				visibility = "[petbattle] hide; show"
+			else
+				visibility = "[vehicleui][overridebar][petbattle] hide; show"
+			end
+			local bar = createBar(def.name, def.x, def.y, BAR_WIDTH, visibility)
+			if def.main then
+				mainBar = bar
+				bar:SetAttribute("_onstate-page", [[
+					self:SetAttribute("actionpage", newstate)
+				]])
+				bar:SetAttribute("actionpage", getCurrentMainPage())
+				RegisterStateDriver(bar, "page", pageCondition)
+			else
+				bar:SetAttribute("actionpage", def.page)
+			end
+			for i = 1, 12 do
+				attachActionButton(source.actionButtons[i], bar, i)
+			end
+			-- Keep the Blizzard source bar alive (its events/grid logic update
+			-- the reparented buttons), but make it invisible and click-through.
+			source:SetAlpha(0)
+			source:EnableMouse(false)
+			disableMouseRecursive(source)
+			if source.UpdateShownButtons then
+				source:UpdateShownButtons()
+			end
+			ourBars[#ourBars + 1] = bar
+		end
+	end
+
+	-- Hide unused Blizzard multi bars so they don't show at 45px.
+	for _, name in ipairs({ "MultiBar6", "MultiBar7" }) do
+		local bar = _G[name]
+		if bar then
+			bar:SetAlpha(0)
+			bar:EnableMouse(false)
+			disableMouseRecursive(bar)
+			if bar.UpdateShownButtons then
+				bar:UpdateShownButtons()
+			end
+		end
+	end
+
+	-- Stance bar.
+	if StanceBar and StanceBar.actionButtons then
+		local holder = createBar("QUI_StanceBar", 0, 100, 300, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
+		for i, button in ipairs(StanceBar.actionButtons) do
+			button:SetParent(holder)
+			button:ClearAllPoints()
+			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			styleActionButton(button, 1)
+		end
+		StanceBar:SetAlpha(0)
+		StanceBar:EnableMouse(false)
+		disableMouseRecursive(StanceBar)
+		if StanceBar.UpdateShownButtons then
+			StanceBar:UpdateShownButtons()
+		end
+		StanceBar.quiHolder = holder
+	end
+
+	-- Pet bar.
+	if PetActionBar and PetActionBar.actionButtons then
+		local holder = createBar("QUI_PetActionBar", 0, 100, 300, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
+		for i, button in ipairs(PetActionBar.actionButtons) do
+			button:SetParent(holder)
+			button:ClearAllPoints()
+			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			styleActionButton(button, 1)
+		end
+		PetActionBar:SetAlpha(0)
+		PetActionBar:EnableMouse(false)
+		disableMouseRecursive(PetActionBar)
+		if PetActionBar.UpdateShownButtons then
+			PetActionBar:UpdateShownButtons()
+		end
+		PetActionBar.quiHolder = holder
+	end
+
+	-- Possess bar.
+	if PossessActionBar and PossessActionBar.actionButtons then
+		local holder = createBar("QUI_PossessActionBar", 0, 100, 60, "[possessbar] show; hide")
+		for i, button in ipairs(PossessActionBar.actionButtons) do
+			button:SetParent(holder)
+			button:ClearAllPoints()
+			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+			button:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * BUTTON_SIZE, 0)
+			styleActionButton(button, 1)
+		end
+		PossessActionBar:SetAlpha(0)
+		PossessActionBar:EnableMouse(false)
+		disableMouseRecursive(PossessActionBar)
+		if PossessActionBar.UpdateShownButtons then
+			PossessActionBar:UpdateShownButtons()
+		end
+		PossessActionBar.quiHolder = holder
+	end
+
+	-- Extra action button (boss / dragonriding / quest button).
+	local extraHolder = CreateFrame("Frame", "QUI_ExtraActionHolder", UIParent)
+	extraHolder:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+	extraHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", 630, 0)
+	extraHolder:SetFrameStrata("MEDIUM")
+	extraHolder:SetFrameLevel(50)
+
+	local extraScale = BUTTON_SIZE / 52
+	local function setupExtraActionButton()
+		local frame = _G.ExtraActionBarFrame
+		if not frame or frame.quiDone then
+			return
+		end
+		frame.quiDone = true
+		local button = frame.button or _G.ExtraActionButton1
+		if button then
+			styleActionButton(button, extraScale)
+			if button.HotKey then
+				local key = GetBindingKey("EXTRAACTIONBUTTON1")
+				local text = key and GetBindingText(key, 1) or ""
+				if text == "" then
+					button.HotKey:SetText("")
+					button.HotKey:Hide()
+				else
+					button.HotKey:SetText(text)
+					button.HotKey:Show()
+				end
+			end
+		end
+		frame:ClearAllPoints()
+		frame:SetParent(extraHolder)
+		frame:SetScale(extraScale)
+		frame:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
+		frame:SetFrameStrata("MEDIUM")
+		frame.ignoreInLayout = true
+		hooksecurefunc(frame, "SetParent", function(self, parent)
+			if parent ~= extraHolder then
+				self:SetParent(extraHolder)
+				self:ClearAllPoints()
+				self:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
+			end
+		end)
+		if ExtraAbilityContainer then
+			if ExtraAbilityContainer.SetScript then
+				ExtraAbilityContainer:SetScript("OnShow", nil)
+				ExtraAbilityContainer:SetScript("OnUpdate", nil)
+			end
+			ExtraAbilityContainer.OnUpdate = nil
+			ExtraAbilityContainer.IsLayoutFrame = nil
+			if not ExtraAbilityContainer.quiHooked then
+				ExtraAbilityContainer.quiHooked = true
+				hooksecurefunc(ExtraAbilityContainer, "AddFrame", function(_, addedFrame)
+					if addedFrame == ExtraActionBarFrame then
+						ExtraActionBarFrame:SetParent(extraHolder)
+						ExtraActionBarFrame:ClearAllPoints()
+						ExtraActionBarFrame:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
+						ExtraActionBarFrame:SetScale(extraScale)
+					elseif addedFrame == ZoneAbilityFrame and ZoneAbilityFrame then
+						if ZoneAbilityFrame.quiHolder then
+							ZoneAbilityFrame:SetParent(ZoneAbilityFrame.quiHolder)
+							ZoneAbilityFrame:ClearAllPoints()
+							ZoneAbilityFrame:SetAllPoints(ZoneAbilityFrame.quiHolder)
+						end
+					end
+				end)
+			end
+		end
+	end
+
+	-- Zone ability button (new expansion zone ability).
+	local zoneHolder = CreateFrame("Frame", "QUI_ZoneAbilityHolder", UIParent)
+	zoneHolder:SetSize(52, 52)
+	zoneHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 170)
+	zoneHolder:SetFrameStrata("MEDIUM")
+	zoneHolder:SetFrameLevel(50)
+
+	local function styleZoneButtons()
+		local frame = _G.ZoneAbilityFrame
+		if not frame or not frame.SpellButtonContainer then
+			return
+		end
+		if frame.SpellButtonContainer.EnumerateActive then
+			for button in frame.SpellButtonContainer:EnumerateActive() do
+				if button and not button.quiStyled then
+					local icon = button.Icon
+					if icon then
+						icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+					end
+					if button.NormalTexture then
+						hideRegion(button.NormalTexture)
+					end
+					local highlight = button:GetHighlightTexture()
+					if highlight then
+						highlight:SetTexture(WHITE8X8)
+						highlight:SetTexCoord(0, 1, 0, 1)
+						highlight:SetVertexColor(1, 1, 1, 0.22)
+						highlight:ClearAllPoints()
+						highlight:SetAllPoints(button)
+					end
+					if button.Cooldown then
+						button.Cooldown:ClearAllPoints()
+						button.Cooldown:SetAllPoints(button.Icon or button)
+						if button.Cooldown.SetDrawEdge then button.Cooldown:SetDrawEdge(false) end
+					end
+					if button.ChargeCooldown then
+						button.ChargeCooldown:ClearAllPoints()
+						button.ChargeCooldown:SetAllPoints(button.Icon or button)
+					end
+					if button.Count then
+						button.Count:SetFont(FONT, 12, "OUTLINE")
+						button.Count:SetTextColor(1, 1, 1, 1)
+					end
+					button.quiStyled = true
+				end
+			end
+		end
+	end
+
+	local function setupZoneAbility()
+		local frame = _G.ZoneAbilityFrame
+		if not frame or frame.quiDone then
+			return
+		end
+		frame.quiDone = true
+		frame.quiHolder = zoneHolder
+		if frame.Style then
+			frame.Style:SetAlpha(0)
+			frame.Style:Hide()
+		end
+		frame:ClearAllPoints()
+		frame:SetParent(zoneHolder)
+		frame:SetAllPoints(zoneHolder)
+		frame.ignoreInLayout = true
+		hooksecurefunc(frame, "SetParent", function(self, parent)
+			if parent ~= zoneHolder then
+				self:SetParent(zoneHolder)
+				self:ClearAllPoints()
+				self:SetAllPoints(zoneHolder)
+			end
+		end)
+		if frame.UpdateDisplayedZoneAbilities then
+			hooksecurefunc(frame, "UpdateDisplayedZoneAbilities", function()
+				styleZoneButtons()
+				C_Timer.After(0, styleZoneButtons)
+			end)
+		end
+		styleZoneButtons()
+	end
+
+	-- Vehicle / dragonriding leave button.
+	local leaveHolder = CreateFrame("Frame", "QUI_VehicleLeaveHolder", UIParent)
+	leaveHolder:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+	leaveHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", -630, 0)
+	leaveHolder:SetFrameStrata("MEDIUM")
+	leaveHolder:SetFrameLevel(50)
+
+	local function setupVehicleLeave()
+		local button = _G.MainMenuBarVehicleLeaveButton or (MainActionBar and MainActionBar.VehicleLeaveButton)
+		if not button or button.quiDone then
+			return
+		end
+		button.quiDone = true
+		local function anchorVehicle(self)
+			if self:GetParent() ~= leaveHolder then
+				self:SetParent(leaveHolder)
+			end
+			local _, relativeTo = self:GetPoint(1)
+			if relativeTo ~= leaveHolder then
+				self:ClearAllPoints()
+				self:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+			end
+		end
+		button:SetParent(leaveHolder)
+		button:ClearAllPoints()
+		button:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+		button:EnableMouse(true)
+		button:SetScale(BUTTON_SIZE / 32)
+		local normal = button:GetNormalTexture()
+		if normal then normal:SetTexCoord(0.140625, 0.859375, 0.140625, 0.859375) end
+		local pushed = button:GetPushedTexture()
+		if pushed then pushed:SetTexCoord(0.140625, 0.859375, 0.140625, 0.859375) end
+		local highlight = button:GetHighlightTexture()
+		if highlight then
+			highlight:SetTexture(WHITE8X8)
+			highlight:SetTexCoord(0, 1, 0, 1)
+			highlight:SetVertexColor(1, 1, 1, 0.22)
+		end
+		hooksecurefunc(button, "SetPoint", function(self)
+			if self:GetParent() == leaveHolder then
+				local _, relativeTo = self:GetPoint(1)
+				if relativeTo ~= leaveHolder then
+					self:ClearAllPoints()
+					self:SetPoint("CENTER", leaveHolder, "CENTER", 0, 0)
+				end
+			end
+		end)
+		hooksecurefunc(button, "SetParent", function(self)
+			anchorVehicle(self)
+		end)
+	end
+
+	-- Blizzard's skinned override action bar is hidden; the main QUI bar shows
+	-- the vehicle/override action page instead. Keep its functional vehicle
+	-- buttons (leave vehicle and pitch up/down, used by dragonriding/vehicles)
+	-- visible in our own transparent holders.
+	local pitchHolder = CreateFrame("Frame", "QUI_VehiclePitchHolder", UIParent)
+	pitchHolder:SetSize(BUTTON_SIZE * 2, BUTTON_SIZE)
+	pitchHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", -630, 36)
+	pitchHolder:SetFrameStrata("MEDIUM")
+	pitchHolder:SetFrameLevel(50)
+
+	local function setupOverrideControls()
+		local bar = _G.OverrideActionBar
+		if not bar or bar.quiControlsDone then
+			return
+		end
+		bar.quiControlsDone = true
+		local function isBarShown()
+			if bar.IsShownBase then
+				return bar:IsShownBase()
+			end
+			return bar:IsShown()
+		end
+		local function attach(button, parentFrame, holder, index, scale)
+			if not button then
+				return
+			end
+			button:SetParent(holder)
+			button:ClearAllPoints()
+			button:SetPoint("TOPLEFT", holder, "TOPLEFT", index * BUTTON_SIZE, 0)
+			button:EnableMouse(true)
+			if scale then
+				button:SetScale(scale)
+			end
+			local function sync()
+				local shown = isBarShown() and (not parentFrame or parentFrame:IsShown())
+				button:SetShown(not not shown)
+			end
+			if parentFrame then
+				parentFrame:HookScript("OnShow", sync)
+				parentFrame:HookScript("OnHide", sync)
+			end
+			bar:HookScript("OnShow", sync)
+			bar:HookScript("OnHide", sync)
+			sync()
+		end
+		attach(bar.LeaveButton, bar.leaveFrame, leaveHolder, 0, BUTTON_SIZE / 42)
+		attach(bar.PitchUpButton, bar.pitchFrame, pitchHolder, 0, BUTTON_SIZE / 34)
+		attach(bar.PitchDownButton, bar.pitchFrame, pitchHolder, 1, BUTTON_SIZE / 34)
+	end
+
+	local function hideOverrideBar()
+		local bar = _G.OverrideActionBar
+		if bar then
+			setupOverrideControls()
+			bar:SetAlpha(0)
+			bar:EnableMouse(false)
+			disableMouseRecursive(bar)
+		end
+	end
+	hideOverrideBar()
+
+	setupExtraActionButton()
+	setupZoneAbility()
+	setupVehicleLeave()
+
+	local function updateExtraHotkey()
+		local button = _G.ExtraActionButton1
+		if button and button.HotKey and not button.quiHotkeyHooked then
+			button.quiHotkeyHooked = true
+			button:HookScript("OnShow", function()
+				local key = GetBindingKey("EXTRAACTIONBUTTON1")
+				local text = key and GetBindingText(key, 1) or ""
+				if text == "" then
+					button.HotKey:SetText("")
+					button.HotKey:Hide()
+				else
+					button.HotKey:SetText(text)
+					button.HotKey:Show()
+				end
+			end)
+		end
+	end
+
+	local function updateStanceHotkeys()
+		if not StanceBar or not StanceBar.actionButtons then
+			return
+		end
+		for i, button in ipairs(StanceBar.actionButtons) do
+			if button.HotKey then
+				local key = GetBindingKey("SHAPESHIFTBUTTON" .. i)
+				local text = key and GetBindingText(key, 1) or ""
+				if text == "" then
+					button.HotKey:SetText("")
+					button.HotKey:Hide()
+				else
+					button.HotKey:SetText(text)
+					button.HotKey:Show()
+				end
+			end
+		end
+	end
+
+	local events = {
+		"ACTIONBAR_PAGE_CHANGED",
+		"UPDATE_BONUS_ACTIONBAR",
+		"UPDATE_VEHICLE_ACTIONBAR",
+		"UPDATE_OVERRIDE_ACTIONBAR",
+		"UPDATE_SHAPESHIFT_FORM",
+		"UPDATE_SHAPESHIFT_FORMS",
+		"UPDATE_POSSESS_BAR",
+		"UNIT_ENTERED_VEHICLE",
+		"UNIT_EXITED_VEHICLE",
+		"VEHICLE_UPDATE",
+		"PLAYER_ENTERING_WORLD",
+		"UPDATE_BINDINGS",
+	}
+
+	local function refreshActionButtons()
+		local eventsFrame = _G.ActionBarButtonEventsFrame
+		if eventsFrame and eventsFrame.frames then
+			for _, button in pairs(eventsFrame.frames) do
+				if button.quiBar and button.UpdateAction then
+					button:UpdateAction(true)
+				end
+			end
+		end
+	end
+
+	local watcher = CreateFrame("Frame")
+	for _, event in ipairs(events) do
+		watcher:RegisterEvent(event)
+	end
+	watcher:SetScript("OnEvent", function(_, event, ...)
+		if event == "UPDATE_BINDINGS" then
+			updateStanceHotkeys()
+			if ExtraActionButton1 and ExtraActionButton1.HotKey then
+				local key = GetBindingKey("EXTRAACTIONBUTTON1")
+				local text = key and GetBindingText(key, 1) or ""
+				if text == "" then
+					ExtraActionButton1.HotKey:SetText("")
+					ExtraActionButton1.HotKey:Hide()
+				else
+					ExtraActionButton1.HotKey:SetText(text)
+					ExtraActionButton1.HotKey:Show()
+				end
+			end
+			return
+		end
+		if event == "ADDON_LOADED" then
+			return
+		end
+		if mainBar and not InCombatLockdown() then
+			mainBar:SetAttribute("actionpage", getCurrentMainPage())
+		end
+		C_Timer.After(0, function()
+			refreshActionButtons()
+			updateStanceHotkeys()
+			updateExtraHotkey()
+		end)
+		C_Timer.After(0.25, function()
+			refreshActionButtons()
+		end)
+	end)
+
+	watcher:RegisterEvent("ADDON_LOADED")
+	watcher:HookScript("OnEvent", function(_, event, addon)
+		if event == "ADDON_LOADED" then
+			if addon == "Blizzard_OverrideActionBar" then
+				hideOverrideBar()
+			elseif addon == "Blizzard_ZoneAbility" then
+				setupZoneAbility()
+			end
+		end
+	end)
+
+	-- Run an initial refresh after all Blizzard bars have settled.
+	C_Timer.After(0, function()
+		refreshActionButtons()
+		updateStanceHotkeys()
+		updateExtraHotkey()
+	end)
+	return
+end
+
 local ActionBar = QUI:NewModule("ActionBar","AceEvent-3.0")
 local skin_transparent_button = QUI.skin_transparent_button
 do
@@ -46,7 +796,6 @@ do
 	KillFrame(PetActionBarFrame)
 	KillFrame(MultiCastActionBarFrame)
 end
-
 local sformat = string.format
 local GetBindingKey = GetBindingKey
 

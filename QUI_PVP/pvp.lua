@@ -2,74 +2,137 @@ local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 
 local skin_checkbox = QUI.skin_checkbox
 
-HonorFrame.ConquestBar.Border:Hide()
-HonorFrame.ConquestBar.Background:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background-Dark]])
-ConquestFrame.ConquestBar.Border:Hide()
-ConquestFrame.ConquestBar.Background:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background-Dark]])
-
-HonorFrame.QueueButton.Left:SetAlpha(0)
-HonorFrame.QueueButton.Middle:SetVertexColor(0,0,0,1)
-HonorFrame.QueueButton.Right:SetAlpha(0)
-HonorFrame.QueueButton:SetHighlightTexture("")
-ConquestFrame.JoinButton.Left:SetAlpha(0)
-ConquestFrame.JoinButton.Middle:SetVertexColor(0,0,0,1)
-ConquestFrame.JoinButton.Right:SetAlpha(0)
-ConquestFrame.JoinButton:SetHighlightTexture("")
-if HonorFrameTypeDropDownLeft then
-    HonorFrameTypeDropDownLeft:SetAlpha(0)
-    HonorFrameTypeDropDownMiddle:SetTexture("Interface\\Common\\Common-Input-Border")
-    HonorFrameTypeDropDownMiddle:SetHeight(20)
-    HonorFrameTypeDropDownMiddle:SetTexCoord(0.0625,0.9375,0.1,0.525)
-    HonorFrameTypeDropDownRight:SetAlpha(0)
-    
-    local button = HonorFrameTypeDropDown.Button
-    button:GetNormalTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetDisabledTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetPushedTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetHighlightTexture():SetTexCoord(0.25,0.75,0.28,0.75)    
-else
---[[
-
-    local HonorFrameTypeDropdown = HonorFrame.TypeDropdown
-    HonorFrameTypeDropdown.Left:SetAlpha(0)
-    HonorFrameTypeDropdown.Middle:SetTexture("Interface\\Common\\Common-Input-Border")
-    HonorFrameTypeDropdown.Middle:SetHeight(20)
-    HonorFrameTypeDropdown.Middle:SetTexCoord(0.0625,0.9375,0.1,0.525)
-    HonorFrameTypeDropdown.Right:SetAlpha(0)
-
-    local button = HonorFrameTypeDropDown.Button
-    button:GetNormalTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetDisabledTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetPushedTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-    button:GetHighlightTexture():SetTexCoord(0.25,0.75,0.28,0.75)
-]]
+local function hideframe(frame)
+	if frame and frame.Hide then
+		frame:Hide()
+	end
 end
 
-HonorFrame.TankIcon:SetPoint("BOTTOMLEFT",HonorFrame.Inset,"TOPLEFT",9,7)
-skin_checkbox(HonorFrame.TankIcon.checkButton)
-skin_checkbox(HonorFrame.HealerIcon.checkButton)
-skin_checkbox(HonorFrame.DPSIcon.checkButton)
-HonorFrame.BonusFrame.WorldBattlesTexture:Hide()
-HonorFrame.Inset:Hide()
+local function setalpha(frame, alpha)
+	if frame and frame.SetAlpha then
+		frame:SetAlpha(alpha)
+	end
+end
 
-ConquestFrame.TankIcon:SetPoint("BOTTOMLEFT",ConquestFrame.Inset,"TOPLEFT",9,7)
-skin_checkbox(ConquestFrame.TankIcon.checkButton)
-skin_checkbox(ConquestFrame.HealerIcon.checkButton)
-skin_checkbox(ConquestFrame.DPSIcon.checkButton)
-ConquestFrame.RatedBGTexture:Hide()
-ConquestFrame.Inset:Hide()
+local function skin_magic_button(button)
+	if not button then
+		return
+	end
+	setalpha(button.Left, 0)
+	if button.Middle then
+		button.Middle:SetVertexColor(0, 0, 0, 1)
+	end
+	setalpha(button.Right, 0)
+	if button.SetHighlightTexture then
+		button:SetHighlightTexture("")
+	end
+end
 
-local ConquestTooltip = ConquestTooltip
+local function skin_role_button(icon)
+	if not icon then
+		return
+	end
+	if icon.checkButton then
+		skin_checkbox(icon.checkButton)
+	end
+end
 
-ConquestTooltip:SetBackdropColor(0,0,0,1)
-ConquestTooltip:SetBackdropBorderColor(0,0,0,0)
+local function skin_role_list(frame)
+	if not frame then
+		return
+	end
+	local roleList = frame.RoleList
+	if roleList then
+		skin_role_button(roleList.TankIcon)
+		skin_role_button(roleList.HealerIcon)
+		skin_role_button(roleList.DPSIcon)
+	end
+	-- Legacy layout exposed the role buttons directly on the frame.
+	if frame.TankIcon and frame.TankIcon ~= (roleList and roleList.TankIcon) then
+		if frame.Inset then
+			frame.TankIcon:ClearAllPoints()
+			frame.TankIcon:SetPoint("BOTTOMLEFT", frame.Inset, "TOPLEFT", 9, 7)
+		end
+		skin_role_button(frame.TankIcon)
+	end
+	if frame.HealerIcon and frame.HealerIcon ~= (roleList and roleList.HealerIcon) then
+		skin_role_button(frame.HealerIcon)
+	end
+	if frame.DPSIcon and frame.DPSIcon ~= (roleList and roleList.DPSIcon) then
+		skin_role_button(frame.DPSIcon)
+	end
+end
 
-local HonorInset = PVPQueueFrame.HonorInset
+if HonorFrame then
+	if HonorFrame.ConquestBar then
+		hideframe(HonorFrame.ConquestBar.Border)
+		if HonorFrame.ConquestBar.Background then
+			HonorFrame.ConquestBar.Background:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background-Dark]])
+		end
+	end
+	skin_magic_button(HonorFrame.QueueButton)
+	hideframe(HonorFrame.BonusFrame and HonorFrame.BonusFrame.WorldBattlesTexture)
+	hideframe(HonorFrame.Inset)
+	skin_role_list(HonorFrame)
+end
 
-PVPQueueFrame.HonorInset.NineSlice:SetAlpha(0)
+if ConquestFrame then
+	if ConquestFrame.ConquestBar then
+		hideframe(ConquestFrame.ConquestBar.Border)
+		if ConquestFrame.ConquestBar.Background then
+			ConquestFrame.ConquestBar.Background:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background-Dark]])
+		end
+	end
+	skin_magic_button(ConquestFrame.JoinButton)
+	hideframe(ConquestFrame.RatedBGTexture)
+	hideframe(ConquestFrame.Inset)
+	skin_role_list(ConquestFrame)
+end
 
-local regions = {HonorInset:GetRegions()}
-regions[1]:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background]])
+if TrainingGroundsFrame then
+	skin_role_list(TrainingGroundsFrame)
+end
 
-regions[1]:Show()
-regions[2]:SetAlpha(0)
+if HonorFrameTypeDropDownLeft then
+	HonorFrameTypeDropDownLeft:SetAlpha(0)
+	HonorFrameTypeDropDownMiddle:SetTexture("Interface\\Common\\Common-Input-Border")
+	HonorFrameTypeDropDownMiddle:SetHeight(20)
+	HonorFrameTypeDropDownMiddle:SetTexCoord(0.0625, 0.9375, 0.1, 0.525)
+	HonorFrameTypeDropDownRight:SetAlpha(0)
+
+	local button = HonorFrameTypeDropDown.Button
+	if button then
+		local normal = button:GetNormalTexture()
+		if normal then normal:SetTexCoord(0.25, 0.75, 0.28, 0.75) end
+		local disabled = button.GetDisabledTexture and button:GetDisabledTexture()
+		if disabled then disabled:SetTexCoord(0.25, 0.75, 0.28, 0.75) end
+		local pushed = button.GetPushedTexture and button:GetPushedTexture()
+		if pushed then pushed:SetTexCoord(0.25, 0.75, 0.28, 0.75) end
+		local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+		if highlight then highlight:SetTexCoord(0.25, 0.75, 0.28, 0.75) end
+	end
+end
+
+if ConquestTooltip then
+	if ConquestTooltip.SetBackdropColor then
+		ConquestTooltip:SetBackdropColor(0, 0, 0, 1)
+	end
+	if ConquestTooltip.SetBackdropBorderColor then
+		ConquestTooltip:SetBackdropBorderColor(0, 0, 0, 0)
+	end
+end
+
+if PVPQueueFrame and PVPQueueFrame.HonorInset then
+	local HonorInset = PVPQueueFrame.HonorInset
+	setalpha(HonorInset.NineSlice, 0)
+	hideframe(HonorInset.Background)
+
+	local regions = {HonorInset:GetRegions()}
+	if regions[1] and regions[1].SetTexture then
+		regions[1]:SetTexture([[Interface\DialogFrame\UI-DialogBox-Background]])
+		regions[1]:Show()
+	end
+	if regions[2] then
+		regions[2]:SetAlpha(0)
+	end
+end

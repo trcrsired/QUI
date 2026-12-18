@@ -457,23 +457,24 @@ function QUI.skin_checkbox(box)
 	if box == nil then
 		return
 	end
-	if box.GetNormalTexture then
-		box:GetNormalTexture():SetTexCoord(0.3, 0.7, 0.3, 0.7)
-		if box.GetPushedTexture then
-			box:GetPushedTexture():SetTexCoord(0.3, 0.7, 0.3, 0.7)
-		end
-		if box.GetHighlightTexture then
-			local texture = box:GetHighlightTexture()
-			if texture then
-				texture:SetTexCoord(0.3, 0.7, 0.3, 0.7)
-			end
-		end
-		if box.GetCheckedTexture then
-			box:GetCheckedTexture():SetTexCoord(0.2, 0.9, 0.1 ,0.9)
-		end
-		if box.SetScale then
-			box:SetScale(0.7)
-		end
+	local normal = box.GetNormalTexture and box:GetNormalTexture()
+	if normal then
+		normal:SetTexCoord(0.3, 0.7, 0.3, 0.7)
+	end
+	local pushed = box.GetPushedTexture and box:GetPushedTexture()
+	if pushed then
+		pushed:SetTexCoord(0.3, 0.7, 0.3, 0.7)
+	end
+	local highlight = box.GetHighlightTexture and box:GetHighlightTexture()
+	if highlight then
+		highlight:SetTexCoord(0.3, 0.7, 0.3, 0.7)
+	end
+	local checked = box.GetCheckedTexture and box:GetCheckedTexture()
+	if checked then
+		checked:SetTexCoord(0.2, 0.9, 0.1, 0.9)
+	end
+	if box.SetScale then
+		box:SetScale(0.7)
 	end
 end
 
