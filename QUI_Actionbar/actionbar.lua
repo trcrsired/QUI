@@ -177,6 +177,12 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		setTextFont(button.HotKey, 12)
 		setTextFont(button.Count, 12)
 		setTextFont(button.Name, 10)
+		if button.HotKey and button.HotKey.SetSize then
+			button.HotKey:SetSize(math.max(1, button:GetWidth() - 8), 0)
+		end
+		if button.Name and button.Name.SetSize then
+			button.Name:SetSize(math.max(1, button:GetWidth() - 2), 10)
+		end
 	end
 
 	local function createBar(name, x, y, width, visibility)
@@ -314,6 +320,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- Stance bar.
 	if StanceBar and StanceBar.actionButtons then
 		local holder = createBar("QUI_StanceBar", 0, 100, 300, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
+		holder:Hide()
 		for i, button in ipairs(StanceBar.actionButtons) do
 			button:SetParent(holder)
 			button:ClearAllPoints()
@@ -333,6 +340,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- Pet bar.
 	if PetActionBar and PetActionBar.actionButtons then
 		local holder = createBar("QUI_PetActionBar", 0, 100, 300, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
+		holder:Hide()
 		for i, button in ipairs(PetActionBar.actionButtons) do
 			button:SetParent(holder)
 			button:ClearAllPoints()
@@ -352,6 +360,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- Possess bar.
 	if PossessActionBar and PossessActionBar.actionButtons then
 		local holder = createBar("QUI_PossessActionBar", 0, 100, 60, "[possessbar] show; hide")
+		holder:Hide()
 		for i, button in ipairs(PossessActionBar.actionButtons) do
 			button:SetParent(holder)
 			button:ClearAllPoints()
@@ -402,6 +411,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		frame:SetScale(extraScale)
 		frame:SetPoint("CENTER", extraHolder, "CENTER", 0, 0)
 		frame:SetFrameStrata("MEDIUM")
+		frame:SetFrameLevel(51)
 		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= extraHolder then
@@ -500,6 +510,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		frame:ClearAllPoints()
 		frame:SetParent(zoneHolder)
 		frame:SetAllPoints(zoneHolder)
+		frame:SetFrameLevel(51)
 		frame.ignoreInLayout = true
 		hooksecurefunc(frame, "SetParent", function(self, parent)
 			if parent ~= zoneHolder then
