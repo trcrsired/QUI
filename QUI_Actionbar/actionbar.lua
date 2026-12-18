@@ -410,6 +410,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	local barFields = {
+		{ key = "enabled", name = "Show Bar", type = "toggle", width = "full" },
 		{ key = "buttonSize", name = "Button Size", type = "range", min = 16, max = 64, step = 1, bigStep = 2 },
 		{ key = "spacing", name = "Button Spacing", type = "range", min = 0, max = 20, step = 1, bigStep = 1 },
 		{ key = "orientation", name = "Direction", type = "select", values = { horizontal = "Horizontal", vertical = "Vertical" } },
@@ -445,6 +446,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				for _, button in ipairs(buttons) do
 					applyButtonTextLayout(button)
 				end
+				bar:SetAttribute("state-enabled", cfg.enabled ~= false)
 			end,
 		})
 	end
@@ -455,40 +457,36 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		bar:SetPoint("BOTTOM", UIParent, "BOTTOM", x, y)
 		bar:SetFrameStrata("MEDIUM")
 		bar:SetFrameLevel(50)
-		if customVisibility then
-			-- Visibility combined from a state driver condition and an
-			-- override-active state set securely by OverrideActionBar hooks.
-			bar:SetAttribute("_onstate-quivis", [[
-				self:SetAttribute("quibase", newstate ~= "hide")
-				self:RunAttribute("quiupdatevisibility")
-			]])
-			bar:SetAttribute("_onstate-overrideactive", [[
-				self:SetAttribute("quioverride", newstate and true or false)
-				self:RunAttribute("quiupdatevisibility")
-			]])
-			bar:SetAttribute("quiupdatevisibility", [[
-				if self:GetAttribute("quibase") ~= false and not self:GetAttribute("quioverride") then
-					self:Show()
-				else
-					self:Hide()
-				end
-			]])
-			bar:SetAttribute("quibase", true)
-			bar:SetAttribute("quioverride", false)
-			if visibility then
-				RegisterStateDriver(bar, "quivis", visibility)
+		-- Visibility is combined from:
+		--   quibase    = condition state driver (petbattle/vehicle/etc)
+		--   quienabled = user Show Bar option
+		--   quioverride= main bar suppressed while OverrideActionBar is shown
+		bar:SetAttribute("_onstate-quivis", [[
+			self:SetAttribute("quibase", newstate == true or newstate == "show" or newstate == "1")
+			self:RunAttribute("quiupdatevisibility")
+		]])
+		bar:SetAttribute("_onstate-overrideactive", [[
+			self:SetAttribute("quioverride", newstate and true or false)
+			self:RunAttribute("quiupdatevisibility")
+		]])
+		bar:SetAttribute("_onstate-enabled", [[
+			self:SetAttribute("quienabled", newstate and true or false)
+			self:RunAttribute("quiupdatevisibility")
+		]])
+		bar:SetAttribute("quiupdatevisibility", [[
+			if self:GetAttribute("quibase") ~= false
+				and self:GetAttribute("quienabled") ~= false
+				and not self:GetAttribute("quioverride") then
+				self:Show()
+			else
+				self:Hide()
 			end
-		else
-			bar:SetAttribute("_onstate-visibility", [[
-				if newstate == 'hide' then
-					self:Hide()
-				else
-					self:Show()
-				end
-			]])
-			if visibility then
-				RegisterStateDriver(bar, "visibility", visibility)
-			end
+		]])
+		bar:SetAttribute("quibase", true)
+		bar:SetAttribute("quienabled", true)
+		bar:SetAttribute("quioverride", false)
+		if visibility then
+			RegisterStateDriver(bar, "quivis", visibility)
 		end
 		return bar
 	end
@@ -565,14 +563,24 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			else
 				visibility = "[vehicleui][overridebar][petbattle] hide; show"
 			end
-			local bar = createBar(def.name, def.x, def.y, BAR_WIDTH, visibility, def.main)
+			local bar = createBar(def.name, def.x, def.y, BAR_WIDTH, visibility)
 			if def.main then
 				mainBar = bar
+				-- Set actionpage on BOTH the holder and every main button from
+				-- the restricted environment. Button CalculateAction checks
+				-- its own actionpage first; changing it triggers Blizzard's
+				-- own OnAttributeChanged -> UpdateAction untainted in combat
+				-- (this is what makes skyriding bonusbar 5 / page 11 show).
 				bar:SetAttribute("_onstate-page", [[
-					self:SetAttribute("actionpage", tonumber(newstate) or 1)
+					local page = tonumber(newstate) or 1
+					self:SetAttribute("actionpage", page)
+					for i = 1, 12 do
+						local b = self:GetFrameRef("quiBtn" .. i)
+						if b then
+							b:SetAttribute("actionpage", page)
+						end
+					end
 				]])
-				bar:Execute(("self:SetAttribute('actionpage', %d)"):format(getCurrentMainPage()))
-				RegisterStateDriver(bar, "page", pageCondition)
 			else
 				bar:Execute(("self:SetAttribute('actionpage', %d)"):format(def.page))
 			end
@@ -582,7 +590,16 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				attachActionButton(button, bar, i)
 				barButtons[i] = button
 			end
+			if def.main then
+				for i, button in ipairs(barButtons) do
+					if button then
+						bar:SetFrameRef("quiBtn" .. i, button)
+					end
+				end
+				RegisterStateDriver(bar, "page", pageCondition)
+			end
 			registerButtonBar("actionbar_" .. def.key, def.label, "actionbar", def.order, bar, barButtons, {
+				enabled = true,
 				anchor = "BOTTOM",
 				x = def.x,
 				y = def.y,
@@ -634,9 +651,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			forms = 1
 		end
 		local visibility = forms > 0 and "[vehicleui][overridebar][petbattle][possessbar] hide; show" or "hide"
-		if stateOf(stanceHolder).visibility ~= visibility then
-			stateOf(stanceHolder).visibility = visibility
-			RegisterStateDriver(stanceHolder, "visibility", visibility)
+		if stateOf(stanceHolder).quivis ~= visibility then
+			stateOf(stanceHolder).quivis = visibility
+			RegisterStateDriver(stanceHolder, "quivis", visibility)
 		end
 	end
 
@@ -652,6 +669,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		stanceHolder = createBar("QUI_StanceBar", 0, 132, BUTTON_SIZE * #buttons, "[vehicleui][overridebar][petbattle][possessbar] hide; show")
 		registerButtonBar("stancebar", "Stance Bar", "actionbar", 21, stanceHolder, buttons, {
+			enabled = true,
 			anchor = "BOTTOM",
 			x = 0,
 			y = 132,
@@ -680,6 +698,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		petHolder = createBar("QUI_PetActionBar", 0, 100, BUTTON_SIZE * #buttons, "[petbattle] hide; [novehicleui,pet,nooverridebar,nopossessbar] show; hide")
 		registerButtonBar("petbar", "Pet Bar", "actionbar", 20, petHolder, buttons, {
+			enabled = true,
 			anchor = "BOTTOM",
 			x = 0,
 			y = 100,
@@ -913,7 +932,9 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	pitchHolder:SetFrameLevel(50)
 
 	local overrideHolder = createBar("QUI_OverrideActionBar", 0, 0, BUTTON_SIZE * 6, nil)
-	overrideHolder:Hide()
+	-- Override holder is explicitly shown/hidden by the OverrideActionBar
+	-- secure hooks through state-quivis; start hidden.
+	overrideHolder:SetAttribute("state-quivis", false)
 
 	local function setupOverrideControls()
 		local bar = _G.OverrideActionBar
@@ -963,6 +984,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		if #spellButtons > 0 then
 			registerButtonBar("overridebar", "Dragonriding / Override Bar", "actionbar", 19, overrideHolder, spellButtons, {
+				enabled = true,
 				anchor = "BOTTOM",
 				x = 0,
 				y = 0,
@@ -990,13 +1012,13 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				local main = control:GetFrameRef("quiMainBar")
 				local ov = control:GetFrameRef("quiOverrideBar")
 				if main then main:SetAttribute("state-overrideactive", true) end
-				if ov then ov:Show() end
+				if ov then ov:SetAttribute("state-quivis", true) end
 			]])
 			secureSetup:WrapScript(bar, "OnHide", [[
 				local main = control:GetFrameRef("quiMainBar")
 				local ov = control:GetFrameRef("quiOverrideBar")
 				if main then main:SetAttribute("state-overrideactive", false) end
-				if ov then ov:Hide() end
+				if ov then ov:SetAttribute("state-quivis", false) end
 			]])
 			secureSetup:WrapScript(bar, "OnAttributeChanged", [[
 				if name == "actionpage" then
@@ -1009,11 +1031,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		if mainBar then
 			mainBar:SetAttribute("state-overrideactive", shown)
 		end
-		if shown then
-			overrideHolder:Show()
-		else
-			overrideHolder:Hide()
-		end
+		overrideHolder:SetAttribute("state-quivis", shown)
 	end
 
 	local function hideOverrideBar()
@@ -1052,6 +1070,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			order = order,
 			defaults = defaults,
 			fields = {
+				{ key = "enabled", name = "Show Bar", type = "toggle", width = "full" },
 				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
 			},
 			getFrame = function() return holder end,
@@ -1059,13 +1078,18 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 				holder:ClearAllPoints()
 				holder:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
 				holder:SetScale(tonumber(cfg.scale) or 1)
+				if cfg.enabled == false then
+					holder:Hide()
+				else
+					holder:Show()
+				end
 			end,
 		})
 	end
-	registerHolderEntry("extraAction", "Extra Action Button", extraHolder, { anchor = "BOTTOM", x = 630, y = 0, scale = 1 }, 23)
-	registerHolderEntry("zoneAbility", "Zone Ability Button", zoneHolder, { anchor = "BOTTOM", x = 0, y = 170, scale = 1 }, 24)
-	registerHolderEntry("vehicleLeave", "Vehicle Leave Button", leaveHolder, { anchor = "BOTTOM", x = -630, y = 0, scale = 1 }, 25)
-	registerHolderEntry("vehiclePitch", "Vehicle Pitch Buttons", pitchHolder, { anchor = "BOTTOM", x = -630, y = 36, scale = 1 }, 26)
+	registerHolderEntry("extraAction", "Extra Action Button", extraHolder, { enabled = true, anchor = "BOTTOM", x = 630, y = 0, scale = 1 }, 23)
+	registerHolderEntry("zoneAbility", "Zone Ability Button", zoneHolder, { enabled = true, anchor = "BOTTOM", x = 0, y = 170, scale = 1 }, 24)
+	registerHolderEntry("vehicleLeave", "Vehicle Leave Button", leaveHolder, { enabled = true, anchor = "BOTTOM", x = -630, y = 0, scale = 1 }, 25)
+	registerHolderEntry("vehiclePitch", "Vehicle Pitch Buttons", pitchHolder, { enabled = true, anchor = "BOTTOM", x = -630, y = 36, scale = 1 }, 26)
 
 	local function updateExtraHotkey()
 		local button = _G.ExtraActionButton1
@@ -1186,9 +1210,6 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		if event == "ADDON_LOADED" then
 			return
-		end
-		if mainBar and not InCombatLockdown() then
-			mainBar:Execute(("self:SetAttribute('actionpage', %d)"):format(getCurrentMainPage()))
 		end
 		C_Timer.After(0, function()
 			refreshActionButtons()
