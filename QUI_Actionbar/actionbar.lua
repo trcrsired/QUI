@@ -1,4 +1,8 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
+-- 12.2 moved the action bars to Blizzard_ActionBar and replaced
+-- MainMenuBar/MainMenuBarArtFrame with MainActionBar. The old custom bars
+-- below cannot drive the new templates safely, so keep Blizzard's bar.
+if MainActionBar then return end
 local ActionBar = QUI:NewModule("ActionBar","AceEvent-3.0")
 local skin_transparent_button = QUI.skin_transparent_button
 do

@@ -9,10 +9,13 @@ local function SetOriginalBackdrop(widget)
 end
 
 local function skininvitedialogbutton(button)
-	button.Left:SetAlpha(0)
-	button.Middle:SetVertexColor(0,0,0,1)
-	button.Right:SetAlpha(0)
-	button:SetHighlightTexture("")
+	if button == nil then
+		return
+	end
+	if button.Left then button.Left:SetAlpha(0) end
+	if button.Middle then button.Middle:SetVertexColor(0,0,0,1) end
+	if button.Right then button.Right:SetAlpha(0) end
+	if button.SetHighlightTexture then button:SetHighlightTexture("") end
 end
 
 local function skinbutton(button)
@@ -40,23 +43,33 @@ QUI:RegisterMessage("LFG_QUEST_BUTTON",function(message,button,questID,block)
 end)
 
 local function skineditbox(w)
-	w.Left:Hide()
-	w.Right:Hide()
-	w.Middle:SetTexCoord(0.0625,0.9375,0.15,0.525)
+	if w == nil then
+		return
+	end
+	if w.Left then w.Left:Hide() end
+	if w.Right then w.Right:Hide() end
+	if w.Middle and w.Middle.SetTexCoord then
+		w.Middle:SetTexCoord(0.0625,0.9375,0.15,0.525)
+	end
 end
 if LFGListFrame then
 skineditbox(LFGListFrame.EntryCreation.Name)
-skineditbox(LFGListFrame.EntryCreation.VoiceChat.EditBox)
+if LFGListFrame.EntryCreation.VoiceChat and LFGListFrame.EntryCreation.VoiceChat.EditBox then
+	skineditbox(LFGListFrame.EntryCreation.VoiceChat.EditBox)
+end
 skineditbox(LFGListFrame.SearchPanel.SearchBox)
 
 local Description = LFGListFrame.EntryCreation.Description
-for k,v in pairs(Description) do
-	if type(k) == "string" and k:find("Tex") then
-		v:Hide()
+if Description then
+	for k,v in pairs(Description) do
+		if type(k) == "string" and k:find("Tex") and type(v) == "table" and v.Hide then
+			v:Hide()
+		end
+	end
+	if Description.MiddleTex then
+		Description.MiddleTex:Show()
 	end
 end
-
-Description.MiddleTex:Show()
 
 QUI.killframecorneredge(LFGListInviteDialog.Border)
 

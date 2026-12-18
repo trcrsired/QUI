@@ -28,6 +28,9 @@ end
 
 local function skinbag(name)
 	local bagframe = _G[name]
+	if bagframe == nil then
+		return
+	end
 	if bagframe.NineSlice then
 		bagframe.NineSlice:SetAlpha(0)
 	end
@@ -150,12 +153,15 @@ QUI.KillFrameBorderInset(BankFrameMoneyFrame)
 
 
 local BankSlotsFrame = BankSlotsFrame
-for i=1,7 do
-	QUI.TextureIcons(BankSlotsFrame["Bag"..i])
-end
-
-for i=1,NUM_BANKGENERIC_SLOTS do
-	QUI.TextureIcons(BankSlotsFrame["Item"..i])
+if BankSlotsFrame then
+	for i=1,7 do
+		QUI.TextureIcons(BankSlotsFrame["Bag"..i])
+	end
+	if NUM_BANKGENERIC_SLOTS then
+		for i=1,NUM_BANKGENERIC_SLOTS do
+			QUI.TextureIcons(BankSlotsFrame["Item"..i])
+		end
+	end
 end
 
 if ReagentBankFrame then

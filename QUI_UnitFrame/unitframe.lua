@@ -1,5 +1,6 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 local UnitFrame = QUI:NewModule("UnitFrame","AceEvent-3.0")
+local issecret = issecretvalue or function() return false end
 
 QUI.KillFrame(PlayerFrame)
 QUI.KillFrame(TargetFrame)
@@ -119,13 +120,15 @@ local function cofunc(unit,left,...)
 	while true do
 		repeat
 		local guid = UnitGUID(unit)
-		if guid then
-			frame:Show()
-		else
+		if issecret(guid) then
+			guid = nil
+		end
+		if guid == nil and not UnitExists(unit) then
 			frame:Hide()
 			lastguid = nil
 			break
 		end
+		frame:Show()
 		if (tag < 2 or tag == 3) or guid~=lastguid then
 			playermodel:SetUnit(unit)
 			playermodel:SetAnimation(0)
@@ -133,10 +136,12 @@ local function cofunc(unit,left,...)
 		lastguid = guid
 		if tag < 2 or tag == 3 then
 			local name,server = UnitName(unit)
-			if server then
+			if issecret(name) or issecret(server) then
+				font:SetText("")
+			elseif server then
 				font:SetText(name.."-"..server)
 			else
-				font:SetText(name)
+				font:SetText(name or "")
 			end
 			if UnitAffectingCombat(unit) then
 				font:SetTextColor(1,0,0,1)
@@ -145,23 +150,37 @@ local function cofunc(unit,left,...)
 			end
 			local healthmax = UnitHealthMax(unit)
 			local health = UnitHealth(unit)
-			if healthmax==health then
+			local health_secret = issecret(healthmax) or issecret(health)
+			if not health_secret and healthmax==health then
 				playermodel:Show()
 				statusbar:SetStatusBarColor(0,0,0,0)
 				healthtext:SetText(healthmax)
 			else
 				playermodel:Hide()
-				healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r",health,healthmax,100*health/healthmax)
+				if health_secret then
+					healthtext:SetText("")
+				else
+					healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r",health,healthmax,100*health/healthmax)
+				end
 				local _,class = UnitClass(unit)
-				if class then
+				if class and not issecret(class) then
 					local color = class_colors[class]
-					statusbar:SetStatusBarColor(color.r,color.g,color.b,1)
+					if color then
+						statusbar:SetStatusBarColor(color.r,color.g,color.b,1)
+					else
+						statusbar:SetStatusBarColor(0,0,0,1)
+					end
 				else
 					statusbar:SetStatusBarColor(0,0,0,1)
 				end
 			end
-			statusbar:SetMinMaxValues(0,healthmax)
-			statusbar:SetValue(health)
+			if health_secret then
+				pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
+				pcall(statusbar.SetValue, statusbar, health)
+			else
+				statusbar:SetMinMaxValues(0,healthmax)
+				statusbar:SetValue(health)
+			end
 		end
 		if tag ~= 1 and tag ~= 4 then
 			local powerType = UnitPowerType(unit)
@@ -172,19 +191,26 @@ local function cofunc(unit,left,...)
 			resourcebar:SetStatusBarColor(powercolor.r,powercolor.g,powercolor.b,powercolor.a)
 			local pmx = UnitPowerMax(unit)
 			local pw = UnitPower(unit)
-			resourcebar:SetMinMaxValues(0,pmx)
-			resourcebar:SetValue(pw)
-			if pmx == pw then
-				resourcetext:Hide()
+			local power_secret = issecret(pmx) or issecret(pw)
+			if power_secret then
+				pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
+				pcall(resourcebar.SetValue, resourcebar, pw)
+				resourcetext:SetText("")
 			else
-				resourcetext:SetFormattedText("%.1f",100*pw/pmx)
-				resourcetext:Show()
+				resourcebar:SetMinMaxValues(0,pmx)
+				resourcebar:SetValue(pw)
+				if pmx == pw then
+					resourcetext:Hide()
+				else
+					resourcetext:SetFormattedText("%.1f",100*pw/pmx)
+					resourcetext:Show()
+				end
 			end
 			resource_pool:ReleaseAll()
 			local last = resourcebar
 			for i=max(powerType+1,4),18 do
 				local resource_max = UnitPowerMax(unit,i)
-				if resource_max~=0 then
+				if not issecret(resource_max) and resource_max~=0 then
 					local newsb = resource_pool:Acquire()
 					newsb:SetPoint("TOPLEFT",last,"TOPRIGHT",0,0)
 					newsb:SetPoint("BOTTOMLEFT",last,"BOTTOMRIGHT",0,0)
@@ -198,7 +224,12 @@ local function cofunc(unit,left,...)
 					newsb:SetFrameLevel(frame:GetFrameLevel())
 					newsb:SetOrientation("VERTICAL")
 					newsb:SetMinMaxValues(0,resource_max)
-					newsb:SetValue(UnitPower(unit,i))
+					local resource_power = UnitPower(unit,i)
+					if issecret(resource_power) then
+						pcall(newsb.SetValue, newsb, resource_power)
+					else
+						newsb:SetValue(resource_power)
+					end
 					newsb:SetWidth(10)
 					newsb:Show()
 					last = newsb
@@ -210,7 +241,14 @@ local function cofunc(unit,left,...)
 			if spell == nil then
 				spell, displayName, icon, startTime, endTime, isTradeSkill, castID, interrupt = UnitChannelInfo(unit)
 			end
-			if startTime then
+			local cast_secret = issecret(startTime) or issecret(endTime) or issecret(spell) or issecret(displayName)
+			if cast_secret then
+				castbar:Hide()
+				if ticker then
+					ticker:Cancel()
+					ticker=nil
+				end
+			elseif startTime then
 				castbar:SetMinMaxValues(startTime,endTime)
 				local gtime = GetTime()*1000
 				castbar:SetValue(gtime)

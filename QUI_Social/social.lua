@@ -25,6 +25,12 @@ skinbutton(RaidFrameRaidInfoButton)
 if QuickJoinFrame then
 skinbutton(QuickJoinFrame.JoinQueueButton)
 end
-WhoFrameEditBoxInset:SetAlpha(0)
+if WhoFrameEditBoxInset then
+	WhoFrameEditBoxInset:SetAlpha(0)
+elseif WhoFrame and WhoFrame.EditBox and WhoFrame.EditBox.Backdrop then
+	WhoFrame.EditBox.Backdrop:SetAlpha(0)
+end
 
-WhoFrameListInset:SetAlpha(0)
+if WhoFrameListInset then
+	WhoFrameListInset:SetAlpha(0)
+end

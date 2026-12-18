@@ -1,3 +1,6 @@
+if type(STATICPOPUP_NUMDIALOGS) ~= "number" then
+	return
+end
 for i=1,STATICPOPUP_NUMDIALOGS do
 	local border = _G["StaticPopup"..i].Border
 	if border then
