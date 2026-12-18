@@ -8,6 +8,37 @@ local function AddBackdrop(obj)
 	end
 end
 
+local function IsPanelButton(button)
+	return button and button.Left and button.Middle and button.Right
+end
+
+-- Apply QUI's flat panel-button skin to any UIPanelButtonTemplate button.
+-- Custom AceGUI widgets (for example LookingForGroup's LFGDirectButton) use
+-- their own widget type names and are not covered by the tpe == "Button" case.
+local function SkinPanelButton(button)
+	if not button then
+		return
+	end
+	if button.Left then
+		button.Left:Hide()
+	end
+	if button.Middle then
+		button.Middle:SetVertexColor(0, 0, 0, 0.8)
+	end
+	if button.Right then
+		button.Right:Hide()
+	end
+	if button.SetHighlightTexture then
+		button:SetHighlightTexture("")
+	end
+	if button.SetPushedTexture then
+		button:SetPushedTexture("")
+	end
+	if button.SetDisabledTexture then
+		button:SetDisabledTexture("")
+	end
+end
+
 function Ace3:OnEnable()
 	self:RegisterEvent("ADDON_LOADED")
 	self:ADDON_LOADED()
@@ -54,14 +85,9 @@ function Ace3.RegisterAsWidget(acegui,widget)
 		end
 		wdg.frame:SetBackdropBorderColor(0,0,0,1)
 	end
+	local handled = true
 	if tpe == "Button" then
-		local button = wdg.frame
-		button.Left:Hide()
-		button.Middle:SetVertexColor(0,0,0,0.8)
-		button.Right:Hide()
-		button:SetHighlightTexture("")
-		button:SetPushedTexture("")
-		button:SetDisabledTexture("")
+		SkinPanelButton(wdg.frame)
 	elseif tpe == "Dropdown" then
 		local dropdown = wdg.dropdown
 		local dropname = dropdown:GetName()
@@ -90,6 +116,15 @@ function Ace3.RegisterAsWidget(acegui,widget)
 		button.Left:SetVertexColor(0,0,0,0.8)
 		button.Middle:SetVertexColor(0,0,0,0.8)
 		button.Right:SetVertexColor(0,0,0,0.8)
+	else
+		handled = false
+	end
+	if not handled then
+		if IsPanelButton(wdg.frame) then
+			SkinPanelButton(wdg.frame)
+		elseif IsPanelButton(wdg.button) then
+			SkinPanelButton(wdg.button)
+		end
 	end
 	return wdg
 end
