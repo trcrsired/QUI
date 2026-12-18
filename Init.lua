@@ -64,17 +64,27 @@ function QUI:OnInitialize()
 end
 
 function QUI:ChatCommand(input)
+	input = input or ""
 	local options = LibStub("AceAddon-3.0"):GetAddon("QUI_Options", true)
 	if not options then
 		local loaded, reason = LoadAddOn("QUI_Options")
-		if not loaded then
+		if loaded == false then
 			self:Print("QUI_Options: " .. tostring(reason))
 			return
 		end
 		options = LibStub("AceAddon-3.0"):GetAddon("QUI_Options", true)
 	end
-	if options and options.QUI_ChatCommand then
-		options:QUI_ChatCommand(nil, input)
+	local function dispatch()
+		if options and options.QUI_ChatCommand then
+			options:QUI_ChatCommand(nil, input)
+		else
+			self:Print("QUI_Options failed to initialize.")
+		end
+	end
+	if options and options._initialized then
+		dispatch()
+	else
+		C_Timer.After(0, dispatch)
 	end
 end
 

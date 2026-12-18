@@ -13,6 +13,14 @@ local first_sound_output_driver = Sound_GameSystem_GetOutputDriverNameByIndex(1)
 local is_linux_wine = first_sound_output_driver == "Pulseaudio (Pulseaudio)" or first_sound_output_driver == "PulseAudio (PulseAudio)"
 local gxapi = GetCVar("gxApi")
 local wine_api_string = (gxapi ~= "D3D11" and gxapi ~= "D3D11_LEGACY") and "vkd3d" or "DXVK"
+-- Blizzard's TTS probe now detects the Wine/Proton version and stores it in
+-- winePlatformTTSVersion (and optionally enables winePlatformTTS).
+local wine_tts_version = GetCVar("winePlatformTTSVersion")
+if wine_tts_version == "" or wine_tts_version == "0" then
+	wine_tts_version = nil
+end
+local wine_tts_enabled = GetCVar("winePlatformTTS")
+local is_wine = is_linux_wine or wine_tts_version ~= nil or wine_tts_enabled == "1"
 local wine_max_fps = 0
 
 local function cogameinfo()
@@ -134,12 +142,9 @@ local function cogameinfo()
 				local homeip,worldip = GetNetIpTypes()
 				GameTooltip:AddDoubleLine(HOME..(homeip==1 and ":IPv4" or ":IPv6"),netlagHome,0.5,0.5,0.8,0.5,0.5,0.8,true)
 				GameTooltip:AddDoubleLine(WORLD..(worldip==1 and ":IPv4" or ":IPv6"),netlagWorld,0.5,0.5,0.8, 0.5, 0.5, 0.8,true)
-				if is_linux_wine then
-					if wine_max_fps > 150 then
-						GameTooltip:AddDoubleLine("Linux(Wine)",wine_api_string,0.5,0.5,0.8,0,1,0,true)
-					else
-						GameTooltip:AddDoubleLine("Linux","Wine",0.5,0.5,0.8,1,0,0,true)
-					end
+				if is_wine then
+					local wine_label = wine_tts_version and ("Wine " .. wine_tts_version) or "Wine"
+					GameTooltip:AddDoubleLine("Linux (" .. wine_label .. ")", wine_api_string, 0.5, 0.5, 0.8, 0, 1, 0, true)
 				end
 				GameTooltip:AddDoubleLine(IsResting() and "zzzzzz" or " ",GetXPExhaustion(),0.5,0.5,0.8,0.5,0.5,0.8,true)
 				local IsAddOnLoaded = IsAddOnLoaded

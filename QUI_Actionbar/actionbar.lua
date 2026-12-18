@@ -449,21 +449,46 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		})
 	end
 
-	local function createBar(name, x, y, width, visibility)
+	local function createBar(name, x, y, width, visibility, customVisibility)
 		local bar = CreateFrame("Frame", name, UIParent, "SecureHandlerStateTemplate")
 		bar:SetSize(width, BAR_HEIGHT)
 		bar:SetPoint("BOTTOM", UIParent, "BOTTOM", x, y)
 		bar:SetFrameStrata("MEDIUM")
 		bar:SetFrameLevel(50)
-		bar:SetAttribute("_onstate-visibility", [[
-			if newstate == 'hide' then
-				self:Hide()
-			else
-				self:Show()
+		if customVisibility then
+			-- Visibility combined from a state driver condition and an
+			-- override-active state set securely by OverrideActionBar hooks.
+			bar:SetAttribute("_onstate-quivis", [[
+				self:SetAttribute("quibase", newstate ~= "hide")
+				self:RunAttribute("quiupdatevisibility")
+			]])
+			bar:SetAttribute("_onstate-overrideactive", [[
+				self:SetAttribute("quioverride", newstate and true or false)
+				self:RunAttribute("quiupdatevisibility")
+			]])
+			bar:SetAttribute("quiupdatevisibility", [[
+				if self:GetAttribute("quibase") ~= false and not self:GetAttribute("quioverride") then
+					self:Show()
+				else
+					self:Hide()
+				end
+			]])
+			bar:SetAttribute("quibase", true)
+			bar:SetAttribute("quioverride", false)
+			if visibility then
+				RegisterStateDriver(bar, "quivis", visibility)
 			end
-		]])
-		if visibility then
-			RegisterStateDriver(bar, "visibility", visibility)
+		else
+			bar:SetAttribute("_onstate-visibility", [[
+				if newstate == 'hide' then
+					self:Hide()
+				else
+					self:Show()
+				end
+			]])
+			if visibility then
+				RegisterStateDriver(bar, "visibility", visibility)
+			end
 		end
 		return bar
 	end
@@ -540,7 +565,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			else
 				visibility = "[vehicleui][overridebar][petbattle] hide; show"
 			end
-			local bar = createBar(def.name, def.x, def.y, BAR_WIDTH, visibility)
+			local bar = createBar(def.name, def.x, def.y, BAR_WIDTH, visibility, def.main)
 			if def.main then
 				mainBar = bar
 				bar:SetAttribute("_onstate-page", [[
@@ -878,15 +903,17 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end)
 	end
 
-	-- Blizzard's skinned override action bar is hidden; the main QUI bar shows
-	-- the vehicle/override action page instead. Keep its functional vehicle
-	-- buttons (leave vehicle and pitch up/down, used by dragonriding/vehicles)
-	-- visible in our own transparent holders.
+	-- Blizzard's skinned override action bar (dragonriding/skyriding and
+	-- skinned vehicles) is hidden; re-home its functional buttons (skill
+	-- buttons, leave vehicle and pitch controls) into our own transparent bars.
 	local pitchHolder = CreateFrame("Frame", "QUI_VehiclePitchHolder", UIParent, "SecureHandlerStateTemplate")
 	pitchHolder:SetSize(BUTTON_SIZE * 2, BUTTON_SIZE)
 	pitchHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", -630, 36)
 	pitchHolder:SetFrameStrata("MEDIUM")
 	pitchHolder:SetFrameLevel(50)
+
+	local overrideHolder = createBar("QUI_OverrideActionBar", 0, 0, BUTTON_SIZE * 6, nil)
+	overrideHolder:Hide()
 
 	local function setupOverrideControls()
 		local bar = _G.OverrideActionBar
@@ -924,6 +951,69 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		attach(bar.LeaveButton, bar.leaveFrame, leaveHolder, 0, BUTTON_SIZE / 42)
 		attach(bar.PitchUpButton, bar.pitchFrame, pitchHolder, 0, BUTTON_SIZE / 34)
 		attach(bar.PitchDownButton, bar.pitchFrame, pitchHolder, 1, BUTTON_SIZE / 34)
+
+		-- Re-home the six override/dragonriding skill buttons.
+		local spellButtons = {}
+		for i = 1, 6 do
+			local button = bar["SpellButton" .. i] or _G["OverrideActionBarButton" .. i]
+			if button then
+				spellButtons[i] = button
+				styleActionButton(button, 1, BUTTON_SIZE)
+			end
+		end
+		if #spellButtons > 0 then
+			registerButtonBar("overridebar", "Dragonriding / Override Bar", "actionbar", 19, overrideHolder, spellButtons, {
+				anchor = "BOTTOM",
+				x = 0,
+				y = 0,
+				buttonSize = BUTTON_SIZE,
+				spacing = 2,
+				scale = 1,
+				orientation = "horizontal",
+			})
+			if bar.GetAttribute then
+				local page = bar:GetAttribute("actionpage")
+				if page then
+					overrideHolder:SetAttribute("actionpage", page)
+				end
+			end
+		end
+
+		-- Synchronize secure visibility and actionpage between Blizzard's
+		-- OverrideActionBar and our holders. Running in the restricted
+		-- environment keeps this working in combat without taint.
+		if not stateOf(bar).quiWrapped then
+			stateOf(bar).quiWrapped = true
+			secureSetup:SetFrameRef("quiMainBar", mainBar)
+			secureSetup:SetFrameRef("quiOverrideBar", overrideHolder)
+			secureSetup:WrapScript(bar, "OnShow", [[
+				local main = control:GetFrameRef("quiMainBar")
+				local ov = control:GetFrameRef("quiOverrideBar")
+				if main then main:SetAttribute("state-overrideactive", true) end
+				if ov then ov:Show() end
+			]])
+			secureSetup:WrapScript(bar, "OnHide", [[
+				local main = control:GetFrameRef("quiMainBar")
+				local ov = control:GetFrameRef("quiOverrideBar")
+				if main then main:SetAttribute("state-overrideactive", false) end
+				if ov then ov:Hide() end
+			]])
+			secureSetup:WrapScript(bar, "OnAttributeChanged", [[
+				if name == "actionpage" then
+					local ov = control:GetFrameRef("quiOverrideBar")
+					if ov then ov:SetAttribute("actionpage", value) end
+				end
+			]])
+		end
+		local shown = isBarShown()
+		if mainBar then
+			mainBar:SetAttribute("state-overrideactive", shown)
+		end
+		if shown then
+			overrideHolder:Show()
+		else
+			overrideHolder:Hide()
+		end
 	end
 
 	local function hideOverrideBar()
@@ -936,15 +1026,13 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			setupOverrideControls()
 			bar:SetAlpha(0)
 			bar:EnableMouse(false)
-			-- The override action buttons are protected; disable their mouse
-			-- through the secure snippet instead of calling EnableMouse on them
-			-- from addon context.
+			-- The skill buttons have been reparented to our override holder;
+			-- only disable mouse on the hidden bar's remaining descendants.
 			local skip = {}
 			for i = 1, 6 do
 				local button = _G["OverrideActionBarButton" .. i]
 				if button then
 					skip[button] = true
-					secureDisableMouse(button)
 				end
 			end
 			disableMouseRecursive(bar, skip)
