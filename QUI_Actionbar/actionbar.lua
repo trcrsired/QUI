@@ -501,7 +501,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	-- Extra action button (boss / dragonriding / quest button).
-	local extraHolder = CreateFrame("Frame", "QUI_ExtraActionHolder", UIParent)
+	local extraHolder = CreateFrame("Frame", "QUI_ExtraActionHolder", UIParent, "SecureHandlerStateTemplate")
 	extraHolder:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 	extraHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", 630, 0)
 	extraHolder:SetFrameStrata("MEDIUM")
@@ -567,7 +567,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	-- Zone ability button (new expansion zone ability).
-	local zoneHolder = CreateFrame("Frame", "QUI_ZoneAbilityHolder", UIParent)
+	local zoneHolder = CreateFrame("Frame", "QUI_ZoneAbilityHolder", UIParent, "SecureHandlerStateTemplate")
 	zoneHolder:SetSize(52, 52)
 	zoneHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 170)
 	zoneHolder:SetFrameStrata("MEDIUM")
@@ -648,7 +648,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	-- Vehicle / dragonriding leave button.
-	local leaveHolder = CreateFrame("Frame", "QUI_VehicleLeaveHolder", UIParent)
+	local leaveHolder = CreateFrame("Frame", "QUI_VehicleLeaveHolder", UIParent, "SecureHandlerStateTemplate")
 	leaveHolder:SetSize(BUTTON_SIZE, BUTTON_SIZE)
 	leaveHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", -630, 0)
 	leaveHolder:SetFrameStrata("MEDIUM")
@@ -703,7 +703,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	-- the vehicle/override action page instead. Keep its functional vehicle
 	-- buttons (leave vehicle and pitch up/down, used by dragonriding/vehicles)
 	-- visible in our own transparent holders.
-	local pitchHolder = CreateFrame("Frame", "QUI_VehiclePitchHolder", UIParent)
+	local pitchHolder = CreateFrame("Frame", "QUI_VehiclePitchHolder", UIParent, "SecureHandlerStateTemplate")
 	pitchHolder:SetSize(BUTTON_SIZE * 2, BUTTON_SIZE)
 	pitchHolder:SetPoint("BOTTOM", UIParent, "BOTTOM", -630, 36)
 	pitchHolder:SetFrameStrata("MEDIUM")
