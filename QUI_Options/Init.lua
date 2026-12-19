@@ -89,6 +89,7 @@ local function buildFrameGroup(entry, order)
 		local option = {
 			type = field.type,
 			name = field.name or field.key,
+			desc = field.desc,
 			order = fieldOrder,
 			width = field.width or "normal",
 			get = function() return getConfigEntry(entry.id, field.key) end,

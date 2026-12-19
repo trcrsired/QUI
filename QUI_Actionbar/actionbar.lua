@@ -221,6 +221,22 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
+	local function setActionBarsLocked(locked)
+		locked = locked and true or false
+		if Settings and Settings.SetValue then
+			local ok = pcall(Settings.SetValue, "lockActionBars", locked, true)
+			if ok then
+				return
+			end
+		end
+		local value = locked and "1" or "0"
+		if C_CVar and C_CVar.SetCVar then
+			pcall(C_CVar.SetCVar, "lockActionBars", value)
+		elseif SetCVar then
+			pcall(SetCVar, "lockActionBars", value)
+		end
+	end
+
 	local showMacroName = false
 	local function applyMacroNameVisibility(button)
 		if button and button.Name then
@@ -431,13 +447,18 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		order = 9,
 		canMove = false,
 		defaults = {
-			showMacroName = false,
+			-- New key (not the old default-true showMacroName) so existing
+			-- profiles get the new hidden-by-default value once.
+			showMacroNames = false,
+			lockSpells = true,
 		},
 		fields = {
-			{ key = "showMacroName", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
+			{ key = "showMacroNames", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
+			{ key = "lockSpells", name = "Lock Action Bar Spells", desc = "Prevent accidentally dragging spells or actions off the action bars. Uses Blizzard's Lock Action Bars setting.", type = "toggle", width = "full" },
 		},
 		apply = function(cfg)
-			setShowMacroName(cfg.showMacroName == true)
+			setShowMacroName(cfg.showMacroNames == true)
+			setActionBarsLocked(cfg.lockSpells ~= false)
 		end,
 	})
 
