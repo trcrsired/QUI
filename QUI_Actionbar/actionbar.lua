@@ -221,6 +221,20 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
+	local showMacroName = true
+	local function applyMacroNameVisibility(button)
+		if button and button.Name then
+			button.Name:SetAlpha(showMacroName and 1 or 0)
+		end
+	end
+
+	local function setShowMacroName(value)
+		showMacroName = value ~= false
+		for button in pairs(styledButtons) do
+			applyMacroNameVisibility(button)
+		end
+	end
+
 	local function setActionButtonFonts(button, buttonSize, frameScale)
 		if not button then
 			return
@@ -360,6 +374,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 		setActionButtonFonts(button, buttonSize, frameScale)
 		applyButtonTextLayout(button)
+		applyMacroNameVisibility(button)
 	end
 
 	local function getBarLayout(count, cfg)
@@ -408,6 +423,23 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		return width, height
 	end
+
+	FrameConfig:Register({
+		id = "actionbar_global",
+		label = "Action Bar Options",
+		category = "actionbar",
+		order = 9,
+		canMove = false,
+		defaults = {
+			showMacroName = true,
+		},
+		fields = {
+			{ key = "showMacroName", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
+		},
+		apply = function(cfg)
+			setShowMacroName(cfg.showMacroName ~= false)
+		end,
+	})
 
 	local barFields = {
 		{ key = "enabled", name = "Show Bar", type = "toggle", width = "full" },

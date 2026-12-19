@@ -47,42 +47,44 @@ end
 
 local function buildFrameGroup(entry, order)
 	local args = {}
-	args.anchor = {
-		type = "select",
-		name = "Anchor",
-		desc = "Anchor point on the screen for this frame.",
-		order = 1,
-		width = "normal",
-		values = ANCHOR_VALUES,
-		get = function() return getConfigEntry(entry.id, "anchor") or "CENTER" end,
-		set = setConfigEntry(entry.id, "anchor", false),
-	}
-	args.x = {
-		type = "range",
-		name = "X Offset",
-		order = 2,
-		min = -3000,
-		max = 3000,
-		step = 1,
-		bigStep = 10,
-		width = "full",
-		get = function() return getConfigEntry(entry.id, "x") or 0 end,
-		set = setConfigEntry(entry.id, "x", true),
-	}
-	args.y = {
-		type = "range",
-		name = "Y Offset",
-		order = 3,
-		min = -3000,
-		max = 3000,
-		step = 1,
-		bigStep = 10,
-		width = "full",
-		get = function() return getConfigEntry(entry.id, "y") or 0 end,
-		set = setConfigEntry(entry.id, "y", true),
-	}
+	if entry.canMove ~= false then
+		args.anchor = {
+			type = "select",
+			name = "Anchor",
+			desc = "Anchor point on the screen for this frame.",
+			order = 1,
+			width = "normal",
+			values = ANCHOR_VALUES,
+			get = function() return getConfigEntry(entry.id, "anchor") or "CENTER" end,
+			set = setConfigEntry(entry.id, "anchor", false),
+		}
+		args.x = {
+			type = "range",
+			name = "X Offset",
+			order = 2,
+			min = -3000,
+			max = 3000,
+			step = 1,
+			bigStep = 10,
+			width = "full",
+			get = function() return getConfigEntry(entry.id, "x") or 0 end,
+			set = setConfigEntry(entry.id, "x", true),
+		}
+		args.y = {
+			type = "range",
+			name = "Y Offset",
+			order = 3,
+			min = -3000,
+			max = 3000,
+			step = 1,
+			bigStep = 10,
+			width = "full",
+			get = function() return getConfigEntry(entry.id, "y") or 0 end,
+			set = setConfigEntry(entry.id, "y", true),
+		}
+	end
 
-	local fieldOrder = 4
+	local fieldOrder = (entry.canMove == false) and 1 or 4
 	for _, field in ipairs(entry.fields or {}) do
 		local option = {
 			type = field.type,
