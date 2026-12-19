@@ -223,17 +223,26 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function setActionBarsLocked(locked)
 		locked = locked and true or false
-		if Settings and Settings.SetValue then
-			local ok = pcall(Settings.SetValue, "lockActionBars", locked, true)
-			if ok then
-				return
-			end
-		end
 		local value = locked and "1" or "0"
+		-- Write the public CVar directly first (same as Blizzard/ElvUI); the
+		-- Settings.SetValue helper can silently no-op when the settings
+		-- definitions are not loaded or the setting is pending/disabled.
+		local wrote = false
 		if C_CVar and C_CVar.SetCVar then
-			pcall(C_CVar.SetCVar, "lockActionBars", value)
-		elseif SetCVar then
-			pcall(SetCVar, "lockActionBars", value)
+			local ok, success = pcall(C_CVar.SetCVar, "lockActionBars", value)
+			wrote = ok and success ~= false
+		end
+		if not wrote and SetCVar then
+			local ok, success = pcall(SetCVar, "lockActionBars", value)
+			wrote = ok and success ~= false
+		end
+		if Settings then
+			if Settings.SetValue then
+				pcall(Settings.SetValue, "lockActionBars", locked, true)
+			end
+			if Settings.NotifyUpdate then
+				pcall(Settings.NotifyUpdate, "lockActionBars")
+			end
 		end
 	end
 
