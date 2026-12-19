@@ -223,6 +223,17 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 
 	local function setActionBarsLocked(locked)
 		locked = locked and true or false
+		-- QUI-specific secure drag/drop lock for the reparented action
+		-- buttons. This does not depend on Blizzard's Settings cache or
+		-- CVar write being allowed and blocks both dragging actions out and
+		-- dropping new actions onto the bar.
+		if not InCombatLockdown() then
+			secureSetup:SetAttribute("quiactionbarlocked", locked)
+		else
+			pendingOOC[#pendingOOC + 1] = function()
+				setActionBarsLocked(locked)
+			end
+		end
 		local value = locked and "1" or "0"
 		-- Write the public CVar directly first (same as Blizzard/ElvUI); the
 		-- Settings.SetValue helper can silently no-op when the settings
@@ -286,6 +297,33 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		setTextFont(button.Name, 10)
 	end
 
+	local function wrapActionButtonDragLock(button)
+		local buttonState = stateOf(button)
+		if buttonState.dragLockWrapped then
+			return
+		end
+		buttonState.dragLockWrapped = true
+		local function wrap()
+			pcall(function()
+				secureSetup:WrapScript(button, "OnDragStart", [[
+					if control:GetAttribute("quiactionbarlocked") and not IsModifiedClick("PICKUPACTION") then
+						return false
+					end
+				]])
+				secureSetup:WrapScript(button, "OnReceiveDrag", [[
+					if control:GetAttribute("quiactionbarlocked") then
+						return false
+					end
+				]])
+			end)
+		end
+		if InCombatLockdown() then
+			pendingOOC[#pendingOOC + 1] = wrap
+		else
+			wrap()
+		end
+	end
+
 	local function styleActionButton(button, frameScale, buttonSize)
 		if not button then
 			return
@@ -296,6 +334,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 		buttonState.styled = true
 		styledButtons[button] = true
+		wrapActionButtonDragLock(button)
 		frameScale = frameScale or 1
 
 		local icon = button.icon
