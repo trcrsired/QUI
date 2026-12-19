@@ -306,7 +306,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		local function wrap()
 			pcall(function()
 				secureSetup:WrapScript(button, "OnDragStart", [[
-					if control:GetAttribute("quiactionbarlocked") and not IsModifiedClick("PICKUPACTION") then
+					if control:GetAttribute("quiactionbarlocked") then
 						return false
 					end
 				]])
