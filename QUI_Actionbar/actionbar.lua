@@ -447,18 +447,18 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		order = 9,
 		canMove = false,
 		defaults = {
-			-- New key (not the old default-true showMacroName) so existing
-			-- profiles get the new hidden-by-default value once.
+			-- New keys so existing profiles do not retain the previous
+			-- default-true values once defaults change.
 			showMacroNames = false,
-			lockSpells = true,
+			lockActionBarSpells = false,
 		},
 		fields = {
 			{ key = "showMacroNames", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
-			{ key = "lockSpells", name = "Lock Action Bar Spells", desc = "Prevent accidentally dragging spells or actions off the action bars. Uses Blizzard's Lock Action Bars setting.", type = "toggle", width = "full" },
+			{ key = "lockActionBarSpells", name = "Lock Action Bar Spells", desc = "Prevent accidentally dragging spells or actions off the action bars. Uses Blizzard's Lock Action Bars setting.", type = "toggle", width = "full" },
 		},
 		apply = function(cfg)
 			setShowMacroName(cfg.showMacroNames == true)
-			setActionBarsLocked(cfg.lockSpells ~= false)
+			setActionBarsLocked(cfg.lockActionBarSpells == true)
 		end,
 	})
 
