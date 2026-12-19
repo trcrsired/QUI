@@ -221,7 +221,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
-	local showMacroName = true
+	local showMacroName = false
 	local function applyMacroNameVisibility(button)
 		if button and button.Name then
 			button.Name:SetAlpha(showMacroName and 1 or 0)
@@ -229,7 +229,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 	end
 
 	local function setShowMacroName(value)
-		showMacroName = value ~= false
+		showMacroName = value == true
 		for button in pairs(styledButtons) do
 			applyMacroNameVisibility(button)
 		end
@@ -431,13 +431,13 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		order = 9,
 		canMove = false,
 		defaults = {
-			showMacroName = true,
+			showMacroName = false,
 		},
 		fields = {
 			{ key = "showMacroName", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
 		},
 		apply = function(cfg)
-			setShowMacroName(cfg.showMacroName ~= false)
+			setShowMacroName(cfg.showMacroName == true)
 		end,
 	})
 
