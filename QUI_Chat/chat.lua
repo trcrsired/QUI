@@ -3,7 +3,6 @@ local skinbutton = QUI.skin_button
 
 local _G = _G
 local is_mainline = WOW_PROJECT_ID == WOW_PROJECT_MAINLINE
-local floor = math.floor
 
 local FONT = STANDARD_TEXT_FONT or [[Fonts\FRIZQT__.TTF]]
 
@@ -242,80 +241,4 @@ end
 
 if QuickJoinToastButton then
 	QUI.KillFrame(QuickJoinToastButton)
-end
-
-if is_mainline and QUI.FrameConfig then
-	local FrameConfig = QUI.FrameConfig
-
-	local function apply_chat_frame(cfg)
-		local frame = _G.ChatFrame1
-		if not frame then
-			return
-		end
-		local width = tonumber(cfg.width) or 430
-		local height = tonumber(cfg.height) or 180
-		if width < 200 then width = 200 end
-		if height < 80 then height = 80 end
-		local anchor = cfg.anchor or "BOTTOMLEFT"
-		local x = floor((tonumber(cfg.x) or 24) + 0.5)
-		local y = floor((tonumber(cfg.y) or 104) + 0.5)
-		local scale = tonumber(cfg.scale) or 1
-		frame:ClearAllPoints()
-		frame:SetPoint(anchor, UIParent, anchor, x, y)
-		frame:SetSize(width, height)
-		frame:SetScale(scale)
-	end
-
-	local function register_chat_frame()
-		if FrameConfig.entries and FrameConfig.entries.chatframe then
-			return
-		end
-		if not FrameConfig.Register then
-			return
-		end
-		FrameConfig:Register({
-			id = "chatframe",
-			label = "Chat Frame",
-			category = "other",
-			order = 0,
-			defaults = {
-				anchor = "BOTTOMLEFT",
-				x = 24,
-				y = 104,
-				width = 430,
-				height = 180,
-				scale = 1,
-			},
-			fields = {
-				{ key = "width", name = "Width", type = "range", min = 200, max = 1000, step = 1, bigStep = 10 },
-				{ key = "height", name = "Height", type = "range", min = 80, max = 800, step = 1, bigStep = 10 },
-				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
-			},
-			getFrame = function()
-				return _G.ChatFrame1
-			end,
-			apply = function(cfg)
-				apply_chat_frame(cfg)
-			end,
-		})
-	end
-
-	register_chat_frame()
-
-	-- Blizzard may restore its Edit Mode position after addon loading; apply
-	-- the QUI profile position again once the player is fully in the world.
-	local apply_event = CreateFrame("Frame")
-	apply_event:RegisterEvent("PLAYER_ENTERING_WORLD")
-	local applied = 0
-	apply_event:SetScript("OnEvent", function(self)
-		applied = applied + 1
-		if applied >= 2 then
-			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-		end
-		C_Timer.After(0, function()
-			if FrameConfig.Apply then
-				FrameConfig:Apply("chatframe")
-			end
-		end)
-	end)
 end

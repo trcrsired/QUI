@@ -110,13 +110,9 @@ end
 
 -- WoW 12.2 mainline system bar (micro menu + bags). Skin Blizzard's frames
 -- in place so click handlers, tooltips, notifications, Edit Mode and bag
--- update logic keep working; only artwork, backgrounds and anchors change.
+-- update logic keep working; only artwork and backgrounds change.
 if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 	local _G = _G
-	local CreateFrame = CreateFrame
-	local UIParent = UIParent
-	local InCombatLockdown = InCombatLockdown
-	local floor = math.floor
 
 	local WHITE8X8 = [[Interface\Buttons\WHITE8X8]]
 	local BG_COLOR = { 0.02, 0.02, 0.03, 0.42 }
@@ -249,12 +245,18 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 		end
 		styled_bags[button] = true
 
-		local normal = button.GetNormalTexture and button:GetNormalTexture()
-		local pushed = button.GetPushedTexture and button:GetPushedTexture()
-		local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
-		if normal then normal:SetAlpha(0) end
-		if pushed then pushed:SetAlpha(0) end
-		if highlight then highlight:SetAlpha(0) end
+		-- Blizzard's backpack button draws its actual bag icon from the
+		-- normal/pushed atlases; keep those visible. Other bag slots draw
+		-- their equipped bag icon texture over the atlas ring, so only hide
+		-- the ring there.
+		if not is_backpack then
+			local normal = button.GetNormalTexture and button:GetNormalTexture()
+			local pushed = button.GetPushedTexture and button:GetPushedTexture()
+			local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+			if normal then normal:SetAlpha(0) end
+			if pushed then pushed:SetAlpha(0) end
+			if highlight then highlight:SetAlpha(0) end
+		end
 		if button.SlotHighlightTexture then
 			button.SlotHighlightTexture:SetAlpha(0.35)
 		end
@@ -321,59 +323,6 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 		if MainMenuBarBagManager and type(MainMenuBarBagManager.RegisterBagButton) == "function" then
 			hooksecurefunc(MainMenuBarBagManager, "RegisterBagButton", function(_, button)
 				style_bag_button(button, button == MainMenuBarBackpackButton)
-			end)
-		end
-	end
-
-	if QUI.FrameConfig and QUI.FrameConfig.Register then
-		local FrameConfig = QUI.FrameConfig
-		if not (FrameConfig.entries and FrameConfig.entries.microbar) then
-			local function apply_microbar(cfg)
-				if InCombatLockdown() then
-					return
-				end
-				if not MicroButtonAndBagsBar then
-					return
-				end
-				local anchor = cfg.anchor or "BOTTOMRIGHT"
-				local x = floor((tonumber(cfg.x) or -6) + 0.5)
-				local y = floor((tonumber(cfg.y) or 70) + 0.5)
-				MicroButtonAndBagsBar:ClearAllPoints()
-				MicroButtonAndBagsBar:SetPoint(anchor, UIParent, anchor, x, y)
-			end
-
-			FrameConfig:Register({
-				id = "microbar",
-				label = "System / Micro Menu",
-				category = "other",
-				order = 10,
-				defaults = {
-					anchor = "BOTTOMRIGHT",
-					x = -6,
-					y = 70,
-				},
-				fields = {},
-				getFrame = function()
-					return MicroButtonAndBagsBar
-				end,
-				apply = function(cfg)
-					apply_microbar(cfg)
-				end,
-			})
-
-			local apply_event = CreateFrame("Frame")
-			apply_event:RegisterEvent("PLAYER_ENTERING_WORLD")
-			local applied = 0
-			apply_event:SetScript("OnEvent", function(self)
-				applied = applied + 1
-				if applied >= 2 then
-					self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-				end
-				C_Timer.After(0, function()
-					if FrameConfig.Apply then
-						FrameConfig:Apply("microbar")
-					end
-				end)
 			end)
 		end
 	end
