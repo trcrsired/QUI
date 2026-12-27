@@ -543,6 +543,179 @@ local function updateHealerRightFrameDefaults()
 		end
 	end
 end
+local AURA_OVERLAY_SIZE = 18
+local aura_container_available
+local aura_container_probe
+
+local function party_aura_containers_supported()
+	if aura_container_available ~= nil then
+		return aura_container_available
+	end
+	if InCombatLockdown() then
+		return nil
+	end
+	local ok, frame = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+	if ok and frame and type(frame.AddAuraGroup) == "function" then
+		aura_container_available = true
+		aura_container_probe = frame
+		pcall(frame.SetEnabled, frame, false)
+		pcall(frame.Hide, frame)
+		return true
+	end
+	aura_container_available = false
+	return false
+end
+
+local function style_party_aura_button(button)
+	button:SetSize(AURA_OVERLAY_SIZE, AURA_OVERLAY_SIZE)
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetAllPoints(button)
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	pcall(button.SetIcon, button, icon)
+	local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+	cooldown:SetAllPoints(icon)
+	cooldown:SetHideCountdownNumbers(true)
+	pcall(cooldown.SetDrawEdge, cooldown, false)
+	pcall(cooldown.SetDrawBling, cooldown, false)
+	pcall(button.SetDurationCooldown, button, cooldown)
+	local count = cooldown:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
+	pcall(button.SetApplicationCount, button, count)
+	pcall(button.SetHideTooltipInCombat, button, false)
+end
+
+local function apply_party_container_flow(container, flow_anchor, vertical, hdir, vdir, max_line)
+	if container.SetFlowLayoutAnchorPoint then
+		pcall(container.SetFlowLayoutAnchorPoint, container, flow_anchor)
+	end
+	local anchor_util = _G.AnchorUtil
+	if anchor_util then
+		local dirs = anchor_util.FlowDirection
+		local axes = anchor_util.FlowLayoutAxis
+		if container.SetFlowLayoutAxis and axes then
+			local axis = vertical and axes.Vertical or axes.Horizontal
+			if axis ~= nil then
+				pcall(container.SetFlowLayoutAxis, container, axis)
+			end
+		end
+		if container.SetFlowLayoutGrowthDirection and dirs then
+			local h = hdir == "LEFT" and dirs.Left or dirs.Right
+			local v = vdir == "UP" and dirs.Up or dirs.Down
+			if h ~= nil and v ~= nil then
+				pcall(container.SetFlowLayoutGrowthDirection, container, h, v)
+			end
+		end
+	end
+	if container.SetFlowLayoutPadding then
+		pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
+	end
+	if container.SetFlowLayoutMaximumLineSize and max_line then
+		pcall(container.SetFlowLayoutMaximumLineSize, container, max_line)
+	end
+end
+
+local function create_party_aura_container(parent, anchor_frame, unit, group, filter, candidate, anchor_point, flow_anchor, vertical, hdir, vdir, max_count, width)
+	local layout = {
+		elementWidth = AURA_OVERLAY_SIZE,
+		elementHeight = AURA_OVERLAY_SIZE,
+		elementSpacing = 1,
+		lineSpacing = 1,
+		groupSpacing = 0,
+		groupLineSpacing = 0,
+		layoutIndex = 1,
+	}
+	local options = {
+		maxFrameCount = max_count,
+		initializeFrame = function(button)
+			local ok = pcall(style_party_aura_button, button)
+			if not ok then
+				pcall(button.SetSize, button, AURA_OVERLAY_SIZE, AURA_OVERLAY_SIZE)
+			end
+		end,
+		layout = layout,
+	}
+	if candidate then
+		options.candidateFilters = candidate
+	end
+	local ok, container = pcall(function()
+		local c = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+		if not c or type(c.AddAuraGroup) ~= "function" then
+			error("AuraContainer unsupported")
+		end
+		c:SetFrameLevel(parent:GetFrameLevel() + 2)
+		pcall(c.SetEditModePreviewEnabled, c, false)
+		c:SetUnit(unit)
+		apply_party_container_flow(c, flow_anchor, vertical, hdir, vdir, width)
+		c:AddAuraGroup(group, filter, options)
+		c:SetAuraGroupMaxFrameCount(group, max_count)
+		c:SetEnabled(true)
+		c:ClearAllPoints()
+		c:SetPoint(anchor_point, anchor_frame, anchor_point, anchor_point == "TOPLEFT" and 2 or 2, anchor_point == "TOPLEFT" and -2 or 2)
+		c:SetSize(width, AURA_OVERLAY_SIZE)
+		c:Show()
+		return c
+	end)
+	if not ok or not container then
+		if container then
+			pcall(container.SetEnabled, container, false)
+			pcall(container.Hide, container)
+		end
+		return nil
+	end
+	return container
+end
+
+local function get_party_buff_candidate()
+	local raid = QUI.db and QUI.db.profile and QUI.db.profile.raidframe
+	if raid and raid.disable_healer_hot_filter then
+		return nil, true
+	end
+	local raidFrame = QUI.RaidFrame
+	local getSpellIds = raidFrame and raidFrame.GetSpellIds
+	if type(getSpellIds) ~= "function" then
+		return nil, false
+	end
+	local ok, spellIds = pcall(getSpellIds)
+	if ok and type(spellIds) == "table" then
+		return { includeSpellIDs = spellIds }, true
+	end
+	return nil, false
+end
+
+setup_party_aura_overlay = function(data)
+	if data.party_aura then
+		return data.party_aura.ready
+	end
+	local supported = party_aura_containers_supported()
+	if supported ~= true then
+		if supported == false then
+			data.party_aura = { ready = false }
+		end
+		return false
+	end
+	local candidate, hasCandidate = get_party_buff_candidate()
+	local width = 114
+	local buff = create_party_aura_container(data.frame, data.realframe, data.unit, "buffs", "HELPFUL|PLAYER", candidate,
+		"TOPLEFT", "TOPLEFT", false, "RIGHT", "DOWN", 5, width)
+	local state = { ready = buff ~= nil, buff = buff, has_candidate = hasCandidate }
+	data.party_aura = state
+	return state.ready
+end
+
+update_party_aura_candidate = function(data)
+	local state = data.party_aura
+	if not state or not state.ready or state.has_candidate or state.no_candidate then
+		return
+	end
+	local candidate, hasCandidate = get_party_buff_candidate()
+	if hasCandidate then
+		state.has_candidate = true
+		if candidate and state.buff and state.buff.SetAuraGroupCandidateFilters then
+			pcall(state.buff.SetAuraGroupCandidateFilters, state.buff, "buffs", candidate)
+		end
+	end
+end
+
 local OLD_PARTY_FRAME_DEFAULT_POSITIONS = {
 	unitframe_party1 = { { x = -420, y = 20 }, { x = -195, y = 66 } },
 	unitframe_party2 = { { x = -290, y = 20 }, { x = -65, y = 66 } },
