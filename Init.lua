@@ -191,6 +191,21 @@ function QUI:OnInitialize()
 			end
 		end)
 	end
+	if C_Secrets and C_Secrets.GetSpellAuraSecrecy then
+		local okLvl, lvl = pcall(C_Secrets.GetSpellAuraSecrecy, 116849)
+		local okSecret, secret = pcall(C_Secrets.ShouldSpellAuraBeSecret, 116849)
+		local lvlText = okLvl and tostring(lvl) or "error"
+		local secretText = okSecret and tostring(secret) or "error"
+		if type(QUIDB) == "table" then
+			QUIDB.secrecyTest = {
+				lifeCocoonSecrecy = lvlText,
+				lifeCocoonShouldBeSecret = secretText,
+			}
+		end
+		if QUI.Print then
+			QUI:Print("Life Cocoon (116849) aura secrecy=" .. lvlText .. " shouldBeSecret=" .. secretText)
+		end
+	end
 	QUI.OnInitialize = nil
 end
 
