@@ -1171,10 +1171,11 @@ end
 local buttons = {}
 
 local function feedback(tag,event,...)
-	for i=1,#buttons do
-		local bi = buttons[i]
+	for _, bi in pairs(buttons) do
 		for j=1,#bi do
-			update(bi[j],tag)
+			if bi[j] then
+				update(bi[j],tag)
+			end
 		end
 	end
 	local feedbacks=CRaidFrame.feedbacks
@@ -1242,15 +1243,20 @@ local function unit_event(tag,event,unit)
 	if ui then
 		ui = tonumber(ui)
 		local name, rank, subgroup = GetRaidRosterInfo(ui)
-		bi = buttons[subgroup]
+		if subgroup then
+			bi = buttons[subgroup]
+		end
 	elseif unit=="player" or unit:find("party([0-9]+)") then
 		bi = buttons[1]
 	else
 		return
 	end
+	if not bi then
+		return
+	end
 	for i=1,#bi do
 		local ele = bi[i]
-		if ele:GetAttribute("unit") == unit then
+		if ele and ele:GetAttribute("unit") == unit then
 			update(ele,tag)
 			return
 		end
@@ -1415,10 +1421,11 @@ function CRaidFrame.Update()
 	backdrop ={bgFile = background_hash[profile.background] or background_hash[LSM:GetDefault("background")],
 		edgeFile = border_hash[profile.border] or border_hash["None"] or "",
 		edgeSize = profile.border_size or 0}
-	for i=1,#buttons do
-		local bi=buttons[i]
+	for _, bi in pairs(buttons) do
 		for j=1,#bi do
-			config_unitbutton(bi[j])
+			if bi[j] then
+				config_unitbutton(bi[j])
+			end
 		end
 	end
 	if CRaidFrame.timer then
