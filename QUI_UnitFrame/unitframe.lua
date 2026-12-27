@@ -315,19 +315,10 @@ local function cofunc(def)
 	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", def.x or 0, def.y or 0)
 	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
-	statusbar:SetWidth(64)
-	statusbar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-	statusbar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-	statusbar:SetOrientation("VERTICAL")
 	statusbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
 	statusbar:SetStatusBarColor(0, 1, 0)
 	local resourcebar = CreateFrame("StatusBar", nil, frame)
 	resourcebar:SetFrameLevel(frame:GetFrameLevel())
-	resourcebar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-	resourcebar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-	resourcebar:SetPoint("BOTTOMLEFT", statusbar, "BOTTOMRIGHT", 0, 0)
-	resourcebar:SetPoint("TOPLEFT", statusbar, "TOPRIGHT", 0, 0)
-	resourcebar:SetOrientation("VERTICAL")
 	resourcebar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
 	local castbar = CreateFrame("StatusBar", nil, frame)
 	castbar:SetFrameLevel(frame:GetFrameLevel())
@@ -340,18 +331,77 @@ local function cofunc(def)
 	secureunitbutton:SetScript("OnLeave", UnitFrame_OnLeave)
 
 	local healthtext = statusbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	healthtext:SetPoint("BOTTOM", statusbar, "TOP", 0, 0)
 	healthtext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+	healthtext:SetJustifyH("CENTER")
 	local resourcetext = resourcebar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	resourcetext:SetPoint("CENTER", resourcebar, "CENTER", 0, 0)
 	resourcetext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+	resourcetext:SetJustifyH("CENTER")
 
 	local font = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	font:SetPoint("BOTTOM", statusbar, "BOTTOM", 0, -27)
+	font:SetPoint("BOTTOM", realframe, "BOTTOM", 0, -27)
 	font:SetFont([[FONTS\FRIZQT__.ttf]], 12)
 	local castbar_text = castbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	castbar_text:SetPoint("CENTER", castbar, "CENTER", 0, 0)
 	castbar_text:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+
+	local resource_pool = CreateFramePool("StatusBar", frame)
+	local layout = {
+		vertical = false,
+		width = 74,
+		height = 64,
+		resource_height = 10,
+	}
+	local function refresh_unit()
+		if coroutine.status(current) == "suspended" then
+			coroutine.resume(current, 0, "QUI_LAYOUT")
+		end
+	end
+	local function apply_layout(width, height)
+		if width then
+			layout.width = max(30, tonumber(width) or layout.width)
+		end
+		if height then
+			layout.height = max(30, tonumber(height) or layout.height)
+		end
+		local profile = QUI.db and QUI.db.profile
+		local vertical = profile and profile.unitFrameVertical == true
+		local frame_width, frame_height = layout.width, layout.height
+		local resource_height = math.min(10, math.max(4, floor(frame_height * 0.25)))
+		layout.vertical = vertical
+		layout.resource_height = resource_height
+
+		resource_pool:ReleaseAll()
+		statusbar:ClearAllPoints()
+		resourcebar:ClearAllPoints()
+		if vertical then
+			-- Previous QUI layout: vertical health bar with the resource bar
+			-- as a vertical strip on the right.
+			statusbar:SetOrientation("VERTICAL")
+			statusbar:SetRotatesTexture(true)
+			statusbar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+			statusbar:SetSize(max(8, frame_width - 10), frame_height)
+			resourcebar:SetOrientation("VERTICAL")
+			resourcebar:SetRotatesTexture(true)
+			resourcebar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+			resourcebar:SetSize(10, frame_height)
+			healthtext:ClearAllPoints()
+			healthtext:SetPoint("BOTTOM", statusbar, "TOP", 0, 0)
+		else
+			-- Blizzard/ElvUI default logic: horizontal health bar on top
+			-- growing right, resource bar horizontally below it.
+			resourcebar:SetOrientation("HORIZONTAL")
+			resourcebar:SetRotatesTexture(false)
+			resourcebar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+			resourcebar:SetSize(frame_width, resource_height)
+			statusbar:SetOrientation("HORIZONTAL")
+			statusbar:SetRotatesTexture(false)
+			statusbar:SetPoint("BOTTOMLEFT", resourcebar, "TOPLEFT", 0, 0)
+			statusbar:SetSize(frame_width, max(1, frame_height - resource_height))
+			healthtext:ClearAllPoints()
+			healthtext:SetPoint("CENTER", statusbar, "CENTER", 0, 0)
+		end
+	end
 
 	local buff_container = CreateFrame("Frame", nil, frame)
 	buff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
@@ -369,8 +419,11 @@ local function cofunc(def)
 		debuff_container = debuff_container,
 		buff_icons = {},
 		debuff_icons = {},
+		apply_layout = apply_layout,
+		refresh = refresh_unit,
 	}
 	UnitFrame.frames[#UnitFrame.frames + 1] = data
+	apply_layout(74, 64)
 
 	if FrameConfig then
 		FrameConfig:Register({
@@ -402,7 +455,8 @@ local function cofunc(def)
 				realframe:SetPoint(anchor, UIParent, anchor, floor(x + 0.5), floor(y + 0.5))
 				realframe:SetSize(width, height)
 				realframe:SetScale(tonumber(cfg.scale) or 1)
-				statusbar:SetWidth(max(8, width - 10))
+				apply_layout(width, height)
+				refresh_unit()
 			end,
 		})
 	end
@@ -479,7 +533,7 @@ local function cofunc(def)
 	-- passing them to SetAlpha/SetStatusBarColor alpha is rejected for tainted
 	-- callers. Keep alpha static and use the statusbar fill and text instead.
 	local health_percent_curve
-	if C_CurveUtil and C_CurveUtil.CreateCurve and UnitHealthPercent then
+	if C_CurveUtil and C_CurveUtil.CreateCurve and (UnitHealthPercent or UnitPowerPercent) then
 		health_percent_curve = CurveConstants and CurveConstants.ScaleTo100
 		if not health_percent_curve then
 			health_percent_curve = C_CurveUtil.CreateCurve()
@@ -488,7 +542,6 @@ local function cofunc(def)
 			health_percent_curve:AddPoint(1, 100)
 		end
 	end
-	local resource_pool = CreateFramePool("StatusBar", frame)
 	local UnitPowerMax = UnitPowerMax
 	local UnitPower = UnitPower
 	while true do
@@ -529,52 +582,54 @@ local function cofunc(def)
 			end
 			local healthmax = UnitHealthMax(unit)
 			local health = UnitHealth(unit)
-			if health_percent_curve and UnitHealthPercent then
-				local health_percent = UnitHealthPercent(unit, true, health_percent_curve)
-				healthtext:SetAlpha(1)
-				local _, class = UnitClass(unit)
-				local cr, cg, cb = 0, 0, 0
-				if class ~= nil and not issecret(class) then
-					local color = class_colors[class]
-					if color then
-						cr, cg, cb = color.r, color.g, color.b
-					end
-				end
-				statusbar:SetStatusBarColor(cr, cg, cb, 1)
-				statusbar:SetMinMaxValues(0, healthmax)
-				statusbar:SetValue(health)
-				healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r", health, healthmax, health_percent)
-			else
-				local health_secret = issecret(healthmax) or issecret(health)
-				if not health_secret and healthmax == health then
-					statusbar:SetStatusBarColor(0, 0, 0, 0)
-					healthtext:SetText(healthmax)
-				else
-					if health_secret then
-						healthtext:SetText("")
-					else
-						healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r", health, healthmax, 100 * health / healthmax)
-					end
-					local _, class = UnitClass(unit)
-					if class ~= nil and not issecret(class) then
-						local color = class_colors[class]
-						if color then
-							statusbar:SetStatusBarColor(color.r, color.g, color.b, 1)
-						else
-							statusbar:SetStatusBarColor(0, 0, 0, 1)
-						end
-					else
-						statusbar:SetStatusBarColor(0, 0, 0, 1)
-					end
-				end
-				if health_secret then
-					pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
-					pcall(statusbar.SetValue, statusbar, health)
-				else
-					statusbar:SetMinMaxValues(0, healthmax)
-					statusbar:SetValue(health)
+			local health_secret = issecret(healthmax) or issecret(health)
+			local _, class = UnitClass(unit)
+			local cr, cg, cb = 0, 0, 0
+			if class ~= nil and not issecret(class) then
+				local color = class_colors[class]
+				if color then
+					cr, cg, cb = color.r, color.g, color.b
 				end
 			end
+			statusbar:SetStatusBarColor(cr, cg, cb, 1)
+			if health_secret then
+				pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
+				pcall(statusbar.SetValue, statusbar, health)
+			else
+				statusbar:SetMinMaxValues(0, healthmax)
+				statusbar:SetValue(health)
+			end
+			local connected = UnitIsConnected(unit)
+			if issecret(connected) then
+				connected = nil
+			end
+			local dead = UnitIsDead(unit)
+			if issecret(dead) then
+				dead = nil
+			end
+			local ghost = UnitIsGhost(unit)
+			if issecret(ghost) then
+				ghost = nil
+			end
+			if connected == false then
+				healthtext:SetText(_G.PLAYER_OFFLINE or "Offline")
+			elseif dead == true then
+				healthtext:SetText(_G.DEAD or "Dead")
+			elseif ghost == true then
+				healthtext:SetText(_G.GHOST or "Ghost")
+			elseif health_percent_curve and UnitHealthPercent then
+				local health_percent = UnitHealthPercent(unit, true, health_percent_curve)
+				local ok = pcall(healthtext.SetFormattedText, healthtext, "%.0f%%", health_percent)
+				if not ok then
+					healthtext:SetText("")
+				end
+			elseif not health_secret and healthmax > 0 then
+				healthtext:SetFormattedText("%.0f%%", 100 * health / healthmax)
+			else
+				healthtext:SetText("")
+			end
+			healthtext:SetAlpha(1)
+			healthtext:Show()
 		end
 		if tag == 0 or tag == 2 or tag == 3 then
 			local powerType = UnitPowerType(unit)
@@ -594,15 +649,25 @@ local function cofunc(def)
 				if power_secret then
 					pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
 					pcall(resourcebar.SetValue, resourcebar, pw)
-					resourcetext:SetText("")
+					if health_percent_curve and UnitPowerPercent then
+						local power_percent = UnitPowerPercent(unit, nil, true, health_percent_curve)
+						local ok = pcall(resourcetext.SetFormattedText, resourcetext, "%.0f%%", power_percent)
+						if not ok then
+							resourcetext:SetText("")
+						end
+					else
+						resourcetext:SetText("")
+					end
+					resourcetext:Show()
 				else
 					resourcebar:SetMinMaxValues(0, pmx)
 					resourcebar:SetValue(pw)
-					if pmx == pw then
-						resourcetext:Hide()
-					else
-						resourcetext:SetFormattedText("%.1f", 100 * pw / pmx)
+					if pmx > 0 then
+						resourcetext:SetFormattedText("%.0f%%", 100 * pw / pmx)
 						resourcetext:Show()
+					else
+						resourcetext:SetText("")
+						resourcetext:Hide()
 					end
 				end
 				resource_pool:ReleaseAll()
@@ -611,8 +676,7 @@ local function cofunc(def)
 					local resource_max = UnitPowerMax(unit, i)
 					if not issecret(resource_max) and resource_max ~= 0 then
 						local newsb = resource_pool:Acquire()
-						newsb:SetPoint("TOPLEFT", last, "TOPRIGHT", 0, 0)
-						newsb:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT", 0, 0)
+						newsb:ClearAllPoints()
 						newsb:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
 						local extracolor = PowerBarColor[i]
 						if extracolor then
@@ -621,7 +685,17 @@ local function cofunc(def)
 							newsb:SetStatusBarColor(1, 0, 1, 1)
 						end
 						newsb:SetFrameLevel(frame:GetFrameLevel())
-						newsb:SetOrientation("VERTICAL")
+						if layout.vertical then
+							newsb:SetOrientation("VERTICAL")
+							newsb:SetRotatesTexture(true)
+							newsb:SetPoint("TOPLEFT", last, "TOPRIGHT", 0, 0)
+							newsb:SetSize(10, layout.height)
+						else
+							newsb:SetOrientation("HORIZONTAL")
+							newsb:SetRotatesTexture(false)
+							newsb:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+							newsb:SetSize(layout.width, layout.resource_height)
+						end
 						newsb:SetMinMaxValues(0, resource_max)
 						local resource_power = UnitPower(unit, i)
 						if issecret(resource_power) then
@@ -629,7 +703,6 @@ local function cofunc(def)
 						else
 							newsb:SetValue(resource_power)
 						end
-						newsb:SetWidth(10)
 						newsb:Show()
 						last = newsb
 					end
@@ -684,6 +757,23 @@ function UnitFrame:RefreshAllAuras()
 		local data = self.frames[i]
 		if data and data.buff_container then
 			update_frame_auras(data)
+		end
+	end
+end
+
+function UnitFrame:RefreshLayout()
+	if not self.frames then
+		return
+	end
+	for i = 1, #self.frames do
+		local data = self.frames[i]
+		if data then
+			if data.apply_layout then
+				data.apply_layout()
+			end
+			if data.refresh then
+				data.refresh()
+			end
 		end
 	end
 end

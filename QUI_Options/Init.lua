@@ -480,6 +480,25 @@ local function buildUnitFrameSettings()
 					end
 				end,
 			},
+			unitFrameVertical = {
+				type = "toggle",
+				name = "Vertical Health Bars",
+				desc = "Display unit frame health bars vertically (square health bar with the resource bar on the right) instead of horizontally (health bar grows right with the resource bar below, matching raid frames and Blizzard/ElvUI defaults).",
+				width = "full",
+				order = 2,
+				get = function()
+					local profile = QUI.db and QUI.db.profile
+					return profile and profile.unitFrameVertical == true
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.unitFrameVertical = value and true or nil
+					end
+					if QUI.UnitFrame and QUI.UnitFrame.RefreshLayout then
+						QUI.UnitFrame:RefreshLayout()
+					end
+				end,
+			},
 		},
 	}
 end
