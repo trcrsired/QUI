@@ -362,7 +362,7 @@ local function cofunc(def)
 	resourcetext_max:SetFont([[FONTS\FRIZQT__.ttf]], 12)
 
 	local font = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	font:SetPoint("BOTTOM", realframe, "BOTTOM", 0, -27)
+	font:SetPoint("BOTTOM", castbar, "BOTTOM", 0, -12)
 	font:SetFont([[FONTS\FRIZQT__.ttf]], 12)
 	local castbar_text = castbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	castbar_text:SetPoint("CENTER", castbar, "CENTER", 0, 0)
@@ -399,6 +399,9 @@ local function cofunc(def)
 		resource_pool:ReleaseAll()
 		statusbar:ClearAllPoints()
 		resourcebar:ClearAllPoints()
+		castbar:ClearAllPoints()
+		castbar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+		castbar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 		if vertical then
 			-- Previous QUI layout: vertical health bar with the resource bar
 			-- as a vertical strip on the right.
@@ -533,7 +536,7 @@ local function cofunc(def)
 	buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
 	local debuff_container = CreateFrame("Frame", nil, frame)
 	debuff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
-	debuff_container:SetPoint("TOP", realframe, "BOTTOM", 0, -42)
+	debuff_container:SetPoint("TOP", font, "BOTTOM", 0, -15)
 
 	local data = {
 		unit = unit,
@@ -746,6 +749,7 @@ local function cofunc(def)
 			if issecret(powerType) then
 				powerType = nil
 			end
+			local last = resourcebar
 			if powerType ~= nil then
 				local powercolor = PowerBarColor[powerType]
 				if powercolor then
@@ -773,7 +777,7 @@ local function cofunc(def)
 					end
 				end
 				resource_pool:ReleaseAll()
-				local last = resourcebar
+				last = resourcebar
 				for i = max(powerType + 1, 4), 18 do
 					local resource_max = UnitPowerMax(unit, i)
 					if not issecret(resource_max) and resource_max ~= 0 then
@@ -808,6 +812,16 @@ local function cofunc(def)
 						newsb:Show()
 						last = newsb
 					end
+				end
+			end
+			if not layout.vertical then
+				castbar:ClearAllPoints()
+				if last ~= resourcebar then
+					castbar:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+					castbar:SetPoint("TOPRIGHT", last, "BOTTOMRIGHT", 0, 0)
+				else
+					castbar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+					castbar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 				end
 			end
 		end
