@@ -123,6 +123,20 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 	local DOWN_BORDER_COLOR = { 0.95, 0.95, 1.00, 0.90 }
 
 	local button_states = setmetatable({}, { __mode = "k" })
+	local show_borders = false
+
+	local function set_borders_enabled(enabled)
+		show_borders = enabled and true or false
+		for _, state in pairs(button_states) do
+			for _, line in ipairs(state.lines) do
+				if show_borders then
+					line:Show()
+				else
+					line:Hide()
+				end
+			end
+		end
+	end
 
 	local function create_border(button, panel, inset_x, inset_y, color)
 		local function new_line()
@@ -170,6 +184,13 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 		panel:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset_x, inset_y)
 
 		local lines = create_border(button, panel, inset_x, inset_y, BORDER_COLOR)
+		for _, line in ipairs(lines) do
+			if show_borders then
+				line:Show()
+			else
+				line:Hide()
+			end
+		end
 		local state = { panel = panel, lines = lines }
 		button_states[button] = state
 
@@ -325,5 +346,24 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 				style_bag_button(button, button == MainMenuBarBackpackButton)
 			end)
 		end
+	end
+
+	if QUI.FrameConfig and QUI.FrameConfig.Register then
+		QUI.FrameConfig:Register({
+			id = "microbar",
+			label = "System / Micro Menu",
+			category = "other",
+			order = 10,
+			canMove = false,
+			defaults = {
+				showBorders = false,
+			},
+			fields = {
+				{ key = "showBorders", name = "Show Button Borders", type = "toggle", width = "full" },
+			},
+			apply = function(cfg)
+				set_borders_enabled(cfg.showBorders == true)
+			end,
+		})
 	end
 end
