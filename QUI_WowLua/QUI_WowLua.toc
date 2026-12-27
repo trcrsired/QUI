@@ -1,6 +1,7 @@
 ## Interface: 120107, 120200, 16001, 16002
 ## Author: cqwrteur
 ## Title: QUI WowLua
-## Dependencies: QUI, WowLua
+## Dependencies: QUI
+## OptionalDeps: WowLua
 
 wowlua.lua

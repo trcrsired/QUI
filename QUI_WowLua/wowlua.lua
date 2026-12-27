@@ -1,3 +1,5 @@
+if not WowLuaFrame then return end
+
 local _G = _G
 for i=2,4 do
 	_G["WowLuaFrameBG"..i]:SetAlpha(0)

@@ -15,7 +15,7 @@ end
 hide_left_right(CharacterMainHandSlot)
 hide_left_right(CharacterSecondaryHandSlot)
 
-if CharacterStatsPane then
+if CharacterStatsPane and CharacterStatsPane.ClassBackground then
 CharacterStatsPane.ClassBackground:SetAlpha(0)
 end
 
