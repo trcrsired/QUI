@@ -235,3 +235,64 @@ end
 if QuickJoinToastButton then
 	QUI.KillFrame(QuickJoinToastButton)
 end
+
+if QUI.FrameConfig then
+	local DEFAULT_CHAT_WIDTH = 320
+	local profile = QUI.db and QUI.db.profile
+	if profile and not profile.chatFrameNarrowDefault then
+		local cfg = profile.frames and profile.frames.chatframe
+		if cfg and cfg.width == 430 then
+			cfg.width = DEFAULT_CHAT_WIDTH
+		end
+		profile.chatFrameNarrowDefault = true
+	end
+
+	local function apply_chat_width(cfg)
+		local frame = _G.ChatFrame1
+		if not frame then
+			return
+		end
+		local width = tonumber(cfg.width) or DEFAULT_CHAT_WIDTH
+		if width < 200 then
+			width = 200
+		end
+		frame:SetSize(width, frame:GetHeight())
+	end
+
+	QUI.FrameConfig:Register({
+		id = "chatframe",
+		label = "Chat Frame",
+		category = "other",
+		order = 0,
+		canMove = false,
+		defaults = {
+			width = DEFAULT_CHAT_WIDTH,
+		},
+		fields = {
+			{ key = "width", name = "Width", type = "range", min = 200, max = 1000, step = 1, bigStep = 10 },
+		},
+		getFrame = function()
+			return _G.ChatFrame1
+		end,
+		apply = function(cfg)
+			apply_chat_width(cfg)
+		end,
+	})
+
+	-- Blizzard restores the chat Edit Mode layout after addon loading; only
+	-- reapply the width, leaving the default position/anchor behavior intact.
+	local apply_event = CreateFrame("Frame")
+	apply_event:RegisterEvent("PLAYER_ENTERING_WORLD")
+	local applied = 0
+	apply_event:SetScript("OnEvent", function(self)
+		applied = applied + 1
+		if applied >= 2 then
+			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+		end
+		C_Timer.After(0, function()
+			if QUI.FrameConfig and QUI.FrameConfig.Apply then
+				QUI.FrameConfig:Apply("chatframe")
+			end
+		end)
+	end)
+end
