@@ -1,5 +1,6 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 local UnitFrame = QUI:NewModule("UnitFrame","AceEvent-3.0")
+QUI.UnitFrame = UnitFrame
 local issecret = issecretvalue or function() return false end
 local floor = math.floor
 local max = math.max
@@ -70,9 +71,46 @@ local function hide_blizzard_unitframe(frame)
 	end
 end
 
-for _, name in ipairs({ "PlayerFrame", "TargetFrame", "PartyFrame" }) do
-	hide_blizzard_unitframe(_G[name])
+local BLIZZARD_UNITFRAME_NAMES = {
+	"PlayerFrame",
+	"TargetFrame",
+	"FocusFrame",
+	"PartyFrame",
+	"PetFrame",
+	"BossTargetFrameContainer",
+	"Boss1TargetFrame",
+	"Boss2TargetFrame",
+	"Boss3TargetFrame",
+	"Boss4TargetFrame",
+	"Boss5TargetFrame",
+	"PartyMemberFrame1",
+	"PartyMemberFrame2",
+	"PartyMemberFrame3",
+	"PartyMemberFrame4",
+	"CompactArenaFrame",
+}
+
+local function hide_blizzard_unitframes()
+	for _, name in ipairs(BLIZZARD_UNITFRAME_NAMES) do
+		hide_blizzard_unitframe(_G[name])
+	end
 end
+
+local function hook_compact_arena_frame()
+	if UnitFrame._arenaFrameHooked then
+		return
+	end
+	local generate = _G.CompactArenaFrame_Generate
+	if type(generate) == "function" then
+		UnitFrame._arenaFrameHooked = true
+		hooksecurefunc("CompactArenaFrame_Generate", function()
+			hide_blizzard_unitframe(_G.CompactArenaFrame)
+		end)
+	end
+end
+
+hide_blizzard_unitframes()
+hook_compact_arena_frame()
 
 -- If Blizzard_UnitFrame loads/changes after this addon, hide discovered
 -- frames on ADDON_LOADED as well.
@@ -80,88 +118,270 @@ local unitFrameHiderEvent = CreateFrame("Frame")
 unitFrameHiderEvent:RegisterEvent("ADDON_LOADED")
 unitFrameHiderEvent:SetScript("OnEvent", function(self, event, addon)
 	if addon == "Blizzard_UnitFrame" or addon == "Blizzard_CompactUnitFrameProfiles" then
-		for _, name in ipairs({ "PlayerFrame", "TargetFrame", "PartyFrame" }) do
-			hide_blizzard_unitframe(_G[name])
-		end
+		hide_blizzard_unitframes()
+		hook_compact_arena_frame()
 	end
 end)
 
-local function cofunc(unit,left,...)
-	local realframe = CreateFrame("Frame",nil,UIParent)
-	local frame = CreateFrame("Frame",nil,realframe)
+local AURA_ICON_SIZE = 18
+local AURA_ICON_SPACING = 2
+local AURA_ICON_COLUMNS = 5
+local MAX_AURAS_SCANNED = 64
+
+local function read_aura(unit, index, filter)
+	if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+		return C_UnitAuras.GetAuraDataByIndex(unit, index, filter)
+	end
+	if QUI and QUI.UnitAura then
+		local name, icon, count = QUI.UnitAura(unit, index, filter)
+		if not name then
+			return nil
+		end
+		return { icon = icon, applications = count }
+	end
+	return nil
+end
+
+local function collect_auras(unit, filter)
+	local result = {}
+	if not read_aura then
+		return result, true
+	end
+	for i = 1, MAX_AURAS_SCANNED do
+		local ok, aura = pcall(read_aura, unit, i, filter)
+		if not ok then
+			return result, false
+		end
+		if aura == nil then
+			break
+		end
+		if not issecret(aura) then
+			local icon = aura.icon
+			if icon ~= nil and not issecret(icon) then
+				local applications = aura.applications
+				if applications ~= nil then
+					if issecret(applications) then
+						applications = nil
+					elseif type(applications) ~= "number" or applications <= 1 then
+						applications = nil
+					end
+				end
+				result[#result + 1] = { icon = icon, applications = applications }
+			end
+		end
+	end
+	return result, true
+end
+
+local function create_aura_icon(parent)
+	local icon = CreateFrame("Frame", nil, parent)
+	icon:SetSize(AURA_ICON_SIZE, AURA_ICON_SIZE)
+	local texture = icon:CreateTexture(nil, "ARTWORK")
+	texture:SetAllPoints(icon)
+	texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	local count = icon:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	count:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 1, -1)
+	count:SetFont([[FONTS\FRIZQT__.ttf]], 10)
+	icon.texture = texture
+	icon.count = count
+	icon:Hide()
+	return icon
+end
+
+local function set_aura_icons(container, icons, list, from_bottom)
+	local n = #list
+	for i = 1, n do
+		local icon = icons[i]
+		if not icon then
+			icon = create_aura_icon(container)
+			icons[i] = icon
+		end
+		local col = (i - 1) % AURA_ICON_COLUMNS
+		local row = floor((i - 1) / AURA_ICON_COLUMNS)
+		local offset = AURA_ICON_SIZE + AURA_ICON_SPACING
+		icon:ClearAllPoints()
+		if from_bottom then
+			icon:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", col * offset, row * offset)
+		else
+			icon:SetPoint("TOPLEFT", container, "TOPLEFT", col * offset, -row * offset)
+		end
+		icon.texture:SetTexture(list[i].icon)
+		local applications = list[i].applications
+		if applications then
+			icon.count:SetFormattedText("%d", applications)
+			icon.count:Show()
+		else
+			icon.count:SetText("")
+			icon.count:Hide()
+		end
+		icon:Show()
+	end
+	for i = n + 1, #icons do
+		icons[i]:Hide()
+	end
+end
+
+local function hide_all_icons(icons)
+	for i = 1, #icons do
+		icons[i]:Hide()
+	end
+end
+
+local function update_frame_auras(data)
+	local profile = QUI.db and QUI.db.profile
+	if profile and profile.showUnitFrameAuras == false then
+		hide_all_icons(data.buff_icons)
+		hide_all_icons(data.debuff_icons)
+		return
+	end
+	local buffs, buff_ok = collect_auras(data.unit, "HELPFUL")
+	local debuffs, debuff_ok = collect_auras(data.unit, "HARMFUL")
+	if not buff_ok then
+		buffs = {}
+	end
+	if not debuff_ok then
+		debuffs = {}
+	end
+	set_aura_icons(data.buff_container, data.buff_icons, buffs, true)
+	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, false)
+end
+
+local UNIT_DEFS = {
+	{ unit = "player", id = "unitframe_player", label = "Player Frame", order = 1, anchor = "BOTTOM", x = -420, y = 140 },
+	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 140 },
+	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 330, y = 140 },
+	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 260 },
+	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 330, y = 260 },
+	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -330, y = 140 },
+	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -240, y = 140 },
+	{ unit = "partypet1", id = "unitframe_partypet1", label = "Party Pet 1", order = 20, anchor = "BOTTOM", x = -640, y = 300 },
+	{ unit = "partypet2", id = "unitframe_partypet2", label = "Party Pet 2", order = 21, anchor = "BOTTOM", x = -640, y = 210 },
+	{ unit = "partypet3", id = "unitframe_partypet3", label = "Party Pet 3", order = 22, anchor = "BOTTOM", x = -640, y = 120 },
+	{ unit = "partypet4", id = "unitframe_partypet4", label = "Party Pet 4", order = 23, anchor = "BOTTOM", x = -640, y = 30 },
+	{ unit = "arena1", id = "unitframe_arena1", label = "Arena Enemy 1", order = 30, anchor = "TOP", x = -90, y = -140 },
+	{ unit = "arena2", id = "unitframe_arena2", label = "Arena Enemy 2", order = 31, anchor = "TOP", x = 0, y = -140 },
+	{ unit = "arena3", id = "unitframe_arena3", label = "Arena Enemy 3", order = 32, anchor = "TOP", x = 90, y = -140 },
+	{ unit = "boss1", id = "unitframe_boss1", label = "Boss Frame 1", order = 40, anchor = "RIGHT", x = -30, y = 270 },
+	{ unit = "boss2", id = "unitframe_boss2", label = "Boss Frame 2", order = 41, anchor = "RIGHT", x = -30, y = 180 },
+	{ unit = "boss3", id = "unitframe_boss3", label = "Boss Frame 3", order = 42, anchor = "RIGHT", x = -30, y = 90 },
+	{ unit = "boss4", id = "unitframe_boss4", label = "Boss Frame 4", order = 43, anchor = "RIGHT", x = -30, y = 0 },
+	{ unit = "boss5", id = "unitframe_boss5", label = "Boss Frame 5", order = 44, anchor = "RIGHT", x = -30, y = -90 },
+}
+
+local function cofunc(def)
+	local unit = def.unit
+	local realframe = CreateFrame("Frame", nil, UIParent)
+	local frame = CreateFrame("Frame", nil, realframe)
 	frame:Hide()
 	local secureunitbutton = CreateFrame("Button", nil, realframe, "SecureUnitButtonTemplate")
 	secureunitbutton:SetAttribute("unit", unit)
-	secureunitbutton:SetAttribute("type1","target")
-	secureunitbutton:SetAttribute("type2","togglemenu")
+	secureunitbutton:SetAttribute("type1", "target")
+	secureunitbutton:SetAttribute("type2", "togglemenu")
 	secureunitbutton:RegisterForClicks("AnyDown")
 	secureunitbutton.unit = unit
+	if RegisterUnitWatch then
+		pcall(RegisterUnitWatch, secureunitbutton)
+	end
 	frame:SetAllPoints(realframe)
 	secureunitbutton:SetAllPoints(realframe)
 	local current = coroutine.running()
-	local function resume(tag,event,u,...)
-		if UnitIsUnit(u,unit) then
-			coroutine.resume(current,tag,event,u,...)
+	local function unit_matches(u)
+		if u == nil then
+			return true
+		end
+		if issecret(u) then
+			return false
+		end
+		if u == unit then
+			return true
+		end
+		if unit == "target" or unit == "focus" or unit == "targettarget" or unit == "focustarget" or unit == "pettarget" or unit == "pet" then
+			local ok, same = pcall(UnitIsUnit, u, unit)
+			if ok and not issecret(same) then
+				return same == true
+			end
+		end
+		return false
+	end
+	local function resume(tag, event, u)
+		if unit_matches(u) then
+			coroutine.resume(current, tag, event)
 		end
 	end
-	realframe:SetSize(74,64)
-	if left then
-		realframe:SetPoint("BOTTOMLEFT",UIParent,"BOTTOM",-420,140)
-	else
-		realframe:SetPoint("BOTTOMLEFT",UIParent,"BOTTOM",420,140)
+	local function nounit(tag, ...)
+		coroutine.resume(current, tag)
 	end
---	frame:SetPoint(400,400)
-	local statusbar = CreateFrame("StatusBar",nil,frame)
+	realframe:SetSize(74, 64)
+	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", def.x or 0, def.y or 0)
+	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
 	statusbar:SetWidth(64)
-	statusbar:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",0,0)
-	statusbar:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
+	statusbar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+	statusbar:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
 	statusbar:SetOrientation("VERTICAL")
 	statusbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
-	statusbar:SetStatusBarColor(0,1,0)
-	local resourcebar = CreateFrame("StatusBar",nil,frame)
+	statusbar:SetStatusBarColor(0, 1, 0)
+	local resourcebar = CreateFrame("StatusBar", nil, frame)
 	resourcebar:SetFrameLevel(frame:GetFrameLevel())
-	resourcebar:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",0,0)
-	resourcebar:SetPoint("TOPRIGHT",frame,"TOPRIGHT",0,0)
-	resourcebar:SetPoint("BOTTOMLEFT",statusbar,"BOTTOMRIGHT",0,0)
-	resourcebar:SetPoint("TOPLEFT",statusbar,"TOPRIGHT",0,0)
+	resourcebar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+	resourcebar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+	resourcebar:SetPoint("BOTTOMLEFT", statusbar, "BOTTOMRIGHT", 0, 0)
+	resourcebar:SetPoint("TOPLEFT", statusbar, "TOPRIGHT", 0, 0)
 	resourcebar:SetOrientation("VERTICAL")
 	resourcebar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
-	local castbar = CreateFrame("StatusBar",nil,frame)
+	local castbar = CreateFrame("StatusBar", nil, frame)
 	castbar:SetFrameLevel(frame:GetFrameLevel())
-	castbar:SetPoint("TOPLEFT",frame,"BOTTOMLEFT",0,0)
-	castbar:SetPoint("TOPRIGHT",frame,"BOTTOMRIGHT",0,0)
+	castbar:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, 0)
+	castbar:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
 	castbar:SetHeight(15)
 	castbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
-	castbar:SetStatusBarColor(0,1,1,1)
---	castbar:SetMinMaxValues(0,100)
---	castbar:SetValue(100)	
-	secureunitbutton:SetScript("OnEnter",UnitFrame_OnEnter)
-	secureunitbutton:SetScript("OnLeave",UnitFrame_OnLeave)
-	
-	local healthtext = statusbar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-	healthtext:SetPoint("BOTTOM",statusbar,"TOP",0,0)
-	healthtext:SetFont([[FONTS\FRIZQT__.ttf]],12)
-	local resourcetext = resourcebar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-	resourcetext:SetPoint("CENTER",resourcebar,"CENTER",0,0)
-	resourcetext:SetFont([[FONTS\FRIZQT__.ttf]],12)
+	castbar:SetStatusBarColor(0, 1, 1, 1)
+	secureunitbutton:SetScript("OnEnter", UnitFrame_OnEnter)
+	secureunitbutton:SetScript("OnLeave", UnitFrame_OnLeave)
 
-	local font = frame:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-	font:SetPoint("BOTTOM",statusbar,"BOTTOM",0,-27)
-	font:SetFont([[FONTS\FRIZQT__.ttf]],12)
-	local castbar_text = castbar:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-	castbar_text:SetPoint("CENTER",castbar,"CENTER",0,0)
-	castbar_text:SetFont([[FONTS\FRIZQT__.ttf]],12)
+	local healthtext = statusbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	healthtext:SetPoint("BOTTOM", statusbar, "TOP", 0, 0)
+	healthtext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+	local resourcetext = resourcebar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	resourcetext:SetPoint("CENTER", resourcebar, "CENTER", 0, 0)
+	resourcetext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+
+	local font = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	font:SetPoint("BOTTOM", statusbar, "BOTTOM", 0, -27)
+	font:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+	local castbar_text = castbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	castbar_text:SetPoint("CENTER", castbar, "CENTER", 0, 0)
+	castbar_text:SetFont([[FONTS\FRIZQT__.ttf]], 12)
+
+	local buff_container = CreateFrame("Frame", nil, frame)
+	buff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
+	buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
+	local debuff_container = CreateFrame("Frame", nil, frame)
+	debuff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
+	debuff_container:SetPoint("TOP", realframe, "BOTTOM", 0, -42)
+
+	local data = {
+		unit = unit,
+		def = def,
+		frame = frame,
+		realframe = realframe,
+		buff_container = buff_container,
+		debuff_container = debuff_container,
+		buff_icons = {},
+		debuff_icons = {},
+	}
+	UnitFrame.frames[#UnitFrame.frames + 1] = data
+
 	if FrameConfig then
 		FrameConfig:Register({
-			id = left and "unitframe_player" or "unitframe_target",
-			label = left and "Player Frame" or "Target Frame",
+			id = def.id,
+			label = def.label,
 			category = "unitframe",
-			order = left and 1 or 2,
+			order = def.order,
 			defaults = {
-				anchor = "BOTTOM",
-				x = left and -420 or 420,
-				y = 140,
+				anchor = def.anchor or "BOTTOM",
+				x = def.x or 0,
+				y = def.y or 0,
 				width = 74,
 				height = 64,
 				scale = 1,
@@ -175,20 +395,26 @@ local function cofunc(unit,left,...)
 			apply = function(cfg)
 				local width = max(30, tonumber(cfg.width) or 74)
 				local height = max(30, tonumber(cfg.height) or 64)
+				local anchor = cfg.anchor or "BOTTOM"
+				local x = tonumber(cfg.x) or 0
+				local y = tonumber(cfg.y) or 0
 				realframe:ClearAllPoints()
-				realframe:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
+				realframe:SetPoint(anchor, UIParent, anchor, floor(x + 0.5), floor(y + 0.5))
 				realframe:SetSize(width, height)
 				realframe:SetScale(tonumber(cfg.scale) or 1)
 				statusbar:SetWidth(max(8, width - 10))
 			end,
 		})
 	end
+
 	do
-		local tbls = {{"UNIT_HEALTH","UNIT_MAXHEALTH","UNIT_HEAL_PREDICTION","UNIT_COMBAT"},
-		{"UNIT_POWER_UPDATE","UNIT_MAXPOWER","UNIT_POWER_FREQUENT"},
-		{"UNIT_MODEL_CHANGED"},
-		{"UNIT_SPELLCAST_INTERRUPTED","UNIT_SPELLCAST_DELAYED","UNIT_SPELLCAST_CHANNEL_START","UNIT_SPELLCAST_CHANNEL_UPDATE",
-		"UNIT_SPELLCAST_CHANNEL_STOP","UNIT_SPELLCAST_START","UNIT_SPELLCAST_STOP","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTIBLE","UNIT_SPELLCAST_NOT_INTERRUPTIBLE"}}
+		local tbls = {
+			{"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_HEAL_PREDICTION", "UNIT_COMBAT", "UNIT_CONNECTION"},
+			{"UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_POWER_FREQUENT"},
+			{"UNIT_MODEL_CHANGED"},
+			{"UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE",
+			"UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE"},
+		}
 		if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
 			local tbs4 = tbls[4]
 			tbs4[#tbs4] = nil
@@ -197,26 +423,55 @@ local function cofunc(unit,left,...)
 		for j = 1, #tbls do
 			local tbl = tbls[j]
 			for i = 1, #tbl do
-				UnitFrame.RegisterEvent(frame,tbl[i],resume,j)
+				UnitFrame.RegisterEvent(frame, tbl[i], resume, j)
 			end
 		end
-		local function nounit(...)
-			coroutine.resume(current,...)
+		UnitFrame.RegisterEvent(frame, "UNIT_AURA", resume, 5)
+		if unit == "player" then
+			UnitFrame.RegisterEvent(frame, "PLAYER_REGEN_DISABLED", nounit, 1)
+			UnitFrame.RegisterEvent(frame, "PLAYER_REGEN_ENABLED", nounit, 1)
 		end
-		if left then
-			UnitFrame.RegisterEvent(frame,"PLAYER_REGEN_DISABLED",nounit,1)
-			UnitFrame.RegisterEvent(frame,"PLAYER_REGEN_ENABLED",nounit,1)
-		else
-			UnitFrame.RegisterEvent(frame,"PLAYER_TARGET_CHANGED",nounit,3)
+		local refreshEvents = { "LOADING_SCREEN_DISABLED", "PLAYER_ENTERING_WORLD" }
+		if unit == "target" then
+			refreshEvents[#refreshEvents + 1] = "PLAYER_TARGET_CHANGED"
+		elseif unit == "targettarget" then
+			refreshEvents[#refreshEvents + 1] = "PLAYER_TARGET_CHANGED"
+			refreshEvents[#refreshEvents + 1] = "UNIT_TARGET"
+		elseif unit == "focus" then
+			refreshEvents[#refreshEvents + 1] = "PLAYER_FOCUS_CHANGED"
+		elseif unit == "focustarget" then
+			refreshEvents[#refreshEvents + 1] = "PLAYER_FOCUS_CHANGED"
+			refreshEvents[#refreshEvents + 1] = "UNIT_TARGET"
+		elseif unit == "pet" or unit == "pettarget" then
+			refreshEvents[#refreshEvents + 1] = "UNIT_PET"
+			refreshEvents[#refreshEvents + 1] = "GROUP_ROSTER_UPDATE"
+			if unit == "pettarget" then
+				refreshEvents[#refreshEvents + 1] = "UNIT_TARGET"
+			end
+		elseif unit:match("^party%d$") then
+			refreshEvents[#refreshEvents + 1] = "GROUP_ROSTER_UPDATE"
+			refreshEvents[#refreshEvents + 1] = "RAID_ROSTER_UPDATE"
+		elseif unit:match("^partypet%d$") then
+			refreshEvents[#refreshEvents + 1] = "GROUP_ROSTER_UPDATE"
+			refreshEvents[#refreshEvents + 1] = "RAID_ROSTER_UPDATE"
+			refreshEvents[#refreshEvents + 1] = "UNIT_PET"
+		elseif unit:match("^arena%d$") then
+			refreshEvents[#refreshEvents + 1] = "ARENA_OPPONENT_UPDATE"
+			refreshEvents[#refreshEvents + 1] = "ARENA_PREP_OPPONENT_SPECIALIZATIONS"
+		elseif unit:match("^boss%d$") then
+			refreshEvents[#refreshEvents + 1] = "INSTANCE_ENCOUNTER_ENGAGE_UNIT"
 		end
-		UnitFrame.RegisterEvent(frame,"LOADING_SCREEN_DISABLED",nounit,3)
+		for i = 1, #refreshEvents do
+			UnitFrame.RegisterEvent(frame, refreshEvents[i], nounit, 3)
+		end
 	end
+
 	local function resume4()
-		coroutine.resume(current,4)
+		coroutine.resume(current, 4)
 	end
 	local ticker
 	local class_colors = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
-	local tag,event,arg1,arg2,arg3,arg4,arg5 = 0,nil,unit
+	local tag = 0
 	local lastguid
 	-- 12.2 returns UnitHealth/UnitHealthPercent as secret Quantity-tagged values
 	-- even for the player. Quantity values are only accepted by quantity-aware
@@ -233,46 +488,53 @@ local function cofunc(unit,left,...)
 			health_percent_curve:AddPoint(1, 100)
 		end
 	end
-	local resource_pool = CreateFramePool("StatusBar",frame)
+	local resource_pool = CreateFramePool("StatusBar", frame)
 	local UnitPowerMax = UnitPowerMax
 	local UnitPower = UnitPower
 	while true do
 		repeat
-		local guid = UnitGUID(unit)
-		if issecret(guid) then
-			guid = nil
+		local guid
+		local okGuid, guidValue = pcall(UnitGUID, unit)
+		if okGuid and not issecret(guidValue) then
+			guid = guidValue
 		end
 		if guid == nil and not UnitExists(unit) then
 			frame:Hide()
 			lastguid = nil
+			if ticker then
+				ticker:Cancel()
+				ticker = nil
+			end
 			break
 		end
 		frame:Show()
 		lastguid = guid
-		if tag < 2 or tag == 3 then
-			local name,server = UnitName(unit)
+		if tag == 0 or tag == 1 or tag == 3 then
+			local name, server = UnitName(unit)
 			if issecret(name) or issecret(server) then
 				font:SetText("")
-			elseif server then
-				font:SetText(name.."-"..server)
+			elseif server and server ~= "" then
+				font:SetText(name .. "-" .. server)
 			else
 				font:SetText(name or "")
 			end
-			if UnitAffectingCombat(unit) then
-				font:SetTextColor(1,0,0,1)
+			local inCombat = UnitAffectingCombat(unit)
+			if issecret(inCombat) then
+				inCombat = false
+			end
+			if inCombat then
+				font:SetTextColor(1, 0, 0, 1)
 			else
-				font:SetTextColor(1,1,1,1)
+				font:SetTextColor(1, 1, 1, 1)
 			end
 			local healthmax = UnitHealthMax(unit)
 			local health = UnitHealth(unit)
 			if health_percent_curve and UnitHealthPercent then
 				local health_percent = UnitHealthPercent(unit, true, health_percent_curve)
-
 				healthtext:SetAlpha(1)
-
-				local _,class = UnitClass(unit)
+				local _, class = UnitClass(unit)
 				local cr, cg, cb = 0, 0, 0
-				if class and not issecret(class) then
+				if class ~= nil and not issecret(class) then
 					local color = class_colors[class]
 					if color then
 						cr, cg, cb = color.r, color.g, color.b
@@ -284,125 +546,151 @@ local function cofunc(unit,left,...)
 				healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r", health, healthmax, health_percent)
 			else
 				local health_secret = issecret(healthmax) or issecret(health)
-				if not health_secret and healthmax==health then
-					statusbar:SetStatusBarColor(0,0,0,0)
+				if not health_secret and healthmax == health then
+					statusbar:SetStatusBarColor(0, 0, 0, 0)
 					healthtext:SetText(healthmax)
 				else
 					if health_secret then
 						healthtext:SetText("")
 					else
-						healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r",health,healthmax,100*health/healthmax)
+						healthtext:SetFormattedText("%d\n%d\n|cff8080cc%.0f|r", health, healthmax, 100 * health / healthmax)
 					end
-					local _,class = UnitClass(unit)
-					if class and not issecret(class) then
+					local _, class = UnitClass(unit)
+					if class ~= nil and not issecret(class) then
 						local color = class_colors[class]
 						if color then
-							statusbar:SetStatusBarColor(color.r,color.g,color.b,1)
+							statusbar:SetStatusBarColor(color.r, color.g, color.b, 1)
 						else
-							statusbar:SetStatusBarColor(0,0,0,1)
+							statusbar:SetStatusBarColor(0, 0, 0, 1)
 						end
 					else
-						statusbar:SetStatusBarColor(0,0,0,1)
+						statusbar:SetStatusBarColor(0, 0, 0, 1)
 					end
 				end
 				if health_secret then
 					pcall(statusbar.SetMinMaxValues, statusbar, 0, healthmax)
 					pcall(statusbar.SetValue, statusbar, health)
 				else
-					statusbar:SetMinMaxValues(0,healthmax)
+					statusbar:SetMinMaxValues(0, healthmax)
 					statusbar:SetValue(health)
 				end
 			end
 		end
-		if tag ~= 1 and tag ~= 4 then
+		if tag == 0 or tag == 2 or tag == 3 then
 			local powerType = UnitPowerType(unit)
-			if powerType == nil then
-				break
+			if issecret(powerType) then
+				powerType = nil
 			end
-			local powercolor = PowerBarColor[powerType]
-			resourcebar:SetStatusBarColor(powercolor.r,powercolor.g,powercolor.b,powercolor.a)
-			local pmx = UnitPowerMax(unit)
-			local pw = UnitPower(unit)
-			local power_secret = issecret(pmx) or issecret(pw)
-			if power_secret then
-				pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
-				pcall(resourcebar.SetValue, resourcebar, pw)
-				resourcetext:SetText("")
-			else
-				resourcebar:SetMinMaxValues(0,pmx)
-				resourcebar:SetValue(pw)
-				if pmx == pw then
-					resourcetext:Hide()
+			if powerType ~= nil then
+				local powercolor = PowerBarColor[powerType]
+				if powercolor then
+					resourcebar:SetStatusBarColor(powercolor.r, powercolor.g, powercolor.b, powercolor.a or 1)
 				else
-					resourcetext:SetFormattedText("%.1f",100*pw/pmx)
-					resourcetext:Show()
+					resourcebar:SetStatusBarColor(0, 0, 0, 1)
 				end
-			end
-			resource_pool:ReleaseAll()
-			local last = resourcebar
-			for i=max(powerType+1,4),18 do
-				local resource_max = UnitPowerMax(unit,i)
-				if not issecret(resource_max) and resource_max~=0 then
-					local newsb = resource_pool:Acquire()
-					newsb:SetPoint("TOPLEFT",last,"TOPRIGHT",0,0)
-					newsb:SetPoint("BOTTOMLEFT",last,"BOTTOMRIGHT",0,0)
-					newsb:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
-					local powercolor = PowerBarColor[i]
-					if powercolor then
-						newsb:SetStatusBarColor(powercolor.r,powercolor.g,powercolor.b,powercolor.a)
+				local pmx = UnitPowerMax(unit)
+				local pw = UnitPower(unit)
+				local power_secret = issecret(pmx) or issecret(pw)
+				if power_secret then
+					pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
+					pcall(resourcebar.SetValue, resourcebar, pw)
+					resourcetext:SetText("")
+				else
+					resourcebar:SetMinMaxValues(0, pmx)
+					resourcebar:SetValue(pw)
+					if pmx == pw then
+						resourcetext:Hide()
 					else
-						newsb:SetStatusBarColor(1,0,1,1)
+						resourcetext:SetFormattedText("%.1f", 100 * pw / pmx)
+						resourcetext:Show()
 					end
-					newsb:SetFrameLevel(frame:GetFrameLevel())
-					newsb:SetOrientation("VERTICAL")
-					newsb:SetMinMaxValues(0,resource_max)
-					local resource_power = UnitPower(unit,i)
-					if issecret(resource_power) then
-						pcall(newsb.SetValue, newsb, resource_power)
-					else
-						newsb:SetValue(resource_power)
+				end
+				resource_pool:ReleaseAll()
+				local last = resourcebar
+				for i = max(powerType + 1, 4), 18 do
+					local resource_max = UnitPowerMax(unit, i)
+					if not issecret(resource_max) and resource_max ~= 0 then
+						local newsb = resource_pool:Acquire()
+						newsb:SetPoint("TOPLEFT", last, "TOPRIGHT", 0, 0)
+						newsb:SetPoint("BOTTOMLEFT", last, "BOTTOMRIGHT", 0, 0)
+						newsb:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
+						local extracolor = PowerBarColor[i]
+						if extracolor then
+							newsb:SetStatusBarColor(extracolor.r, extracolor.g, extracolor.b, extracolor.a or 1)
+						else
+							newsb:SetStatusBarColor(1, 0, 1, 1)
+						end
+						newsb:SetFrameLevel(frame:GetFrameLevel())
+						newsb:SetOrientation("VERTICAL")
+						newsb:SetMinMaxValues(0, resource_max)
+						local resource_power = UnitPower(unit, i)
+						if issecret(resource_power) then
+							pcall(newsb.SetValue, newsb, resource_power)
+						else
+							newsb:SetValue(resource_power)
+						end
+						newsb:SetWidth(10)
+						newsb:Show()
+						last = newsb
 					end
-					newsb:SetWidth(10)
-					newsb:Show()
-					last = newsb
 				end
 			end
 		end
-		if tag ~= 1 and tag ~= 2 then
+		if tag == 0 or tag == 3 or tag == 4 then
 			local spell, displayName, icon, startTime, endTime, isTradeSkill, castID, interrupt = UnitCastingInfo(unit)
-			if spell == nil then
+			local cast_secret = issecret(spell) or issecret(displayName) or issecret(startTime) or issecret(endTime)
+			if not cast_secret and spell == nil then
 				spell, displayName, icon, startTime, endTime, isTradeSkill, castID, interrupt = UnitChannelInfo(unit)
+				cast_secret = issecret(spell) or issecret(displayName) or issecret(startTime) or issecret(endTime)
 			end
-			local cast_secret = issecret(startTime) or issecret(endTime) or issecret(spell) or issecret(displayName)
 			if cast_secret then
 				castbar:Hide()
+				castbar_text:SetText("")
 				if ticker then
 					ticker:Cancel()
-					ticker=nil
+					ticker = nil
 				end
-			elseif startTime then
-				castbar:SetMinMaxValues(startTime,endTime)
-				local gtime = GetTime()*1000
+			elseif spell then
+				local gtime = GetTime() * 1000
+				castbar:SetMinMaxValues(startTime, endTime)
 				castbar:SetValue(gtime)
-				castbar_text:SetFormattedText("|c0000ff00%s|r %.1f",spell,(endTime-gtime)/1000)
+				castbar_text:SetFormattedText("|c0000ff00%s|r %.1f", displayName or spell, (endTime - gtime) / 1000)
 				castbar:Show()
 				if ticker == nil then
-					ticker = C_Timer.NewTicker(0.01,resume4)
+					ticker = C_Timer.NewTicker(0.01, resume4)
 				end
 			else
 				castbar:Hide()
+				castbar_text:SetText("")
 				if ticker then
 					ticker:Cancel()
-					ticker=nil
+					ticker = nil
 				end
 			end
 		end
+		if tag == 0 or tag == 3 or tag == 5 then
+			update_frame_auras(data)
+		end
 		until true
-		tag,event,arg1,arg2,arg3,arg4,arg5 = coroutine.yield()
+		tag, event = coroutine.yield()
+	end
+end
+
+function UnitFrame:RefreshAllAuras()
+	if not self.frames then
+		return
+	end
+	for i = 1, #self.frames do
+		local data = self.frames[i]
+		if data and data.buff_container then
+			update_frame_auras(data)
+		end
 	end
 end
 
 function UnitFrame:OnInitialize()
-	coroutine.wrap(cofunc)("player",true)
-	coroutine.wrap(cofunc)("target",false)
+	self.frames = {}
+	for _, def in ipairs(UNIT_DEFS) do
+		coroutine.wrap(cofunc)(def)
+	end
 end

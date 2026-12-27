@@ -28,7 +28,34 @@ local LoadAddOn = QUI_C_AddOns.LoadAddOn
 
 
 function QUI:OnInitialize()
-	self.db = LibStub("AceDB-3.0"):New("QUIDB",{profile = {frames = {}}},true)
+	local LSM = LibStub("LibSharedMedia-3.0", true)
+	local default_font = (LSM and LSM:GetDefault("font")) or STANDARD_TEXT_FONT or "Friz Quadrata TT"
+	local default_background = (LSM and LSM:GetDefault("background")) or "Blizzard"
+	local default_border = (LSM and LSM:GetDefault("border")) or "None"
+	self.db = LibStub("AceDB-3.0"):New("QUIDB",{profile = {
+		frames = {},
+		showUnitFrameAuras = true,
+		raidframe = {
+			width = 70,
+			height = 60,
+			refresh_rate = 0.05,
+			font_size = 12,
+			resourcebar_length = 10,
+			font = default_font,
+			statusbar = "Solid",
+			background = default_background,
+			border = default_border,
+			border_size = 0,
+			bindings = {{"type1","target"},{"type2","togglemenu"}},
+			self_buff = {},
+			buffs = 5,
+			debuffs = 5,
+			font_scale = 0.8,
+			max_font_width_diff = -8,
+			[1] = {},
+			[2] = {},
+		},
+	}},true)
 	local LibDualSpec = LibStub('LibDualSpec-1.0',true)
 	if LibDualSpec then
 		LibDualSpec:EnhanceDatabase(self.db, "QUI")

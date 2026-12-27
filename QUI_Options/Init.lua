@@ -21,6 +21,7 @@ local ANCHOR_VALUES = {
 local CATEGORIES = {
 	actionbar = { name = "Action Bars", order = 10 },
 	unitframe = { name = "Unit Frames", order = 20 },
+	raidframe = { name = "Raid / Party Frames", order = 25 },
 	other = { name = "Other Frames", order = 30 },
 }
 
@@ -127,6 +128,357 @@ local function buildFrameGroup(entry, order)
 	}
 end
 
+local function getRaidProfile()
+	local profile = QUI.db and QUI.db.profile
+	return profile and profile.raidframe
+end
+
+local function updateRaidFrame()
+	if QUI.RaidFrame then
+		QUI.RaidFrame:RequestUpdate()
+	end
+end
+
+local function lsmValues(kind, fallback)
+	local values = {}
+	local LSM = LibStub("LibSharedMedia-3.0", true)
+	if LSM and LSM.List then
+		local ok, list = pcall(LSM.List, LSM, kind)
+		if ok and list then
+			for _, name in ipairs(list) do
+				if name then
+					values[name] = name
+				end
+			end
+		end
+	end
+	if fallback and not next(values) then
+		values[fallback] = fallback
+	end
+	return values
+end
+
+local function buildRaidFrameSettings()
+	if not getRaidProfile() then
+		return nil
+	end
+	local function get(key)
+		local raid = getRaidProfile()
+		return raid and raid[key]
+	end
+	local function set(key, value)
+		local raid = getRaidProfile()
+		if raid then
+			raid[key] = value
+		end
+		updateRaidFrame()
+	end
+	local function toggleFlag(key, invert)
+		return function(_, value)
+			local raid = getRaidProfile()
+			if not raid then
+				return
+			end
+			if invert then
+				if value then
+					raid[key] = nil
+				else
+					raid[key] = true
+				end
+			else
+				if value then
+					raid[key] = true
+				else
+					raid[key] = nil
+				end
+			end
+			updateRaidFrame()
+		end,
+		function()
+			local value = get(key)
+			if invert then
+				return not value
+			end
+			return value
+		end
+	end
+	local function toggleOption(name, key, invert, desc)
+		local setter, getter = toggleFlag(key, invert)
+		return {
+			type = "toggle",
+			name = name,
+			desc = desc,
+			width = "full",
+			get = getter,
+			set = setter,
+		}
+	end
+
+	local args = {}
+	local order = 1
+	local function add(key, option)
+		option.order = order
+		order = order + 1
+		args[key] = option
+	end
+
+	add("layoutHeader", {
+		type = "description",
+		name = "Layout, size and position are configured in the Raid / Party Frames layout group above. Use /qui move to reposition the frame block.",
+		width = "full",
+	})
+	add("vertical", toggleOption("Vertical Health Bars", "vertical", false, "Display health bars vertically instead of horizontally."))
+	add("resourcebar", {
+		type = "toggle",
+		tristate = true,
+		name = "Resource Bar",
+		desc = "Auto (default): resource bar only where CRaidFrame's auto mode enables it. On: always show. Off: hide.",
+		width = "full",
+		get = function()
+			return get("resourcebar")
+		end,
+		set = function(_, value)
+			set("resourcebar", value)
+		end,
+	})
+	add("resourcebar_length", {
+		type = "range",
+		name = "Resource Bar Length",
+		min = 0,
+		max = 120,
+		step = 1,
+		get = function()
+			return get("resourcebar_length") or 10
+		end,
+		set = function(_, value)
+			set("resourcebar_length", value)
+		end,
+	})
+	add("solo", toggleOption("Show Solo", "show_solo", true, "Show your own frame when not in a party or raid."))
+	add("enable_blizzard", {
+		type = "toggle",
+		name = "Show Blizzard Compact Raid Frames",
+		desc = "Reload the UI after changing this option so Blizzard's compact raid frames can be restored.",
+		width = "full",
+		get = function()
+			return get("enable_blizzardcompactraidframes")
+		end,
+		set = function(_, value)
+			local raid = getRaidProfile()
+			if raid then
+				raid.enable_blizzardcompactraidframes = value and true or nil
+			end
+			if not value and QUI.RaidFrame then
+				QUI.RaidFrame:ADDON_LOADED("ADDON_LOADED", "Blizzard_CompactRaidFrames")
+			end
+		end,
+	})
+	add("font", {
+		type = "select",
+		name = "Font",
+		width = "full",
+		values = lsmValues("font", "Friz Quadrata TT"),
+		get = function()
+			return get("font")
+		end,
+		set = function(_, value)
+			set("font", value)
+		end,
+	})
+	add("font_size", {
+		type = "range",
+		name = "Font Size",
+		min = 6,
+		max = 40,
+		step = 1,
+		get = function()
+			return get("font_size") or 12
+		end,
+		set = function(_, value)
+			set("font_size", value)
+		end,
+	})
+	add("font_scale", {
+		type = "range",
+		name = "Font Shrink Scale",
+		desc = "Font scale used when the name does not fit the unit button width.",
+		min = 0.1,
+		max = 1,
+		step = 0.01,
+		get = function()
+			return get("font_scale") or 0.8
+		end,
+		set = function(_, value)
+			set("font_scale", value)
+		end,
+	})
+	add("max_font_width_diff", {
+		type = "range",
+		name = "Max Font Width Difference",
+		min = -100,
+		max = 100,
+		step = 1,
+		get = function()
+			return get("max_font_width_diff") or 0
+		end,
+		set = function(_, value)
+			set("max_font_width_diff", value)
+		end,
+	})
+	add("statusbar", {
+		type = "select",
+		name = "Health Bar Texture",
+		width = "full",
+		values = lsmValues("statusbar", "Solid"),
+		get = function()
+			return get("statusbar") or "Solid"
+		end,
+		set = function(_, value)
+			set("statusbar", value)
+		end,
+	})
+	add("background", {
+		type = "select",
+		name = "Background",
+		width = "full",
+		values = lsmValues("background", "Blizzard"),
+		get = function()
+			return get("background")
+		end,
+		set = function(_, value)
+			set("background", value)
+		end,
+	})
+	add("border", {
+		type = "select",
+		name = "Border",
+		width = "full",
+		values = lsmValues("border", "None"),
+		get = function()
+			return get("border")
+		end,
+		set = function(_, value)
+			set("border", value)
+		end,
+	})
+	add("border_size", {
+		type = "range",
+		name = "Border Size",
+		min = 0,
+		max = 20,
+		step = 1,
+		get = function()
+			return get("border_size") or 0
+		end,
+		set = function(_, value)
+			set("border_size", value)
+		end,
+	})
+	add("buffs", {
+		type = "range",
+		name = "Buffs Shown",
+		min = 1,
+		max = 10,
+		step = 1,
+		get = function()
+			return get("buffs") or 5
+		end,
+		set = function(_, value)
+			set("buffs", value)
+		end,
+	})
+	add("debuffs", {
+		type = "range",
+		name = "Debuffs Shown",
+		min = 1,
+		max = 10,
+		step = 1,
+		get = function()
+			return get("debuffs") or 5
+		end,
+		set = function(_, value)
+			set("debuffs", value)
+		end,
+	})
+	add("castablebuffsonly", toggleOption("Only Castable Buffs", "castablebuffsonly", false))
+	add("notplayerbuffsonly", toggleOption("Only Buffs Cast By You", "notplayerbuffsonly", true))
+	add("dispellabledebuffsonly", toggleOption("Only Dispellable Debuffs", "dispellabledebuffsonly", false))
+	add("healer_hot_filter", toggleOption("Automatic Healer HoT Filter", "disable_healer_hot_filter", true, "Show only important healer buffs/HoTs for your current specialization. Turn this off to show all player buffs. Custom buff filters override this."))
+	add("buff_tooltip", toggleOption("Aura Tooltips", "tooltip", true))
+	add("player_tooltip", toggleOption("Unit Tooltips", "player_tooltip", true))
+	add("timer", toggleOption("Periodic Refresh", "timer", false))
+	add("refresh_rate", {
+		type = "range",
+		name = "Refresh Rate",
+		min = 0.01,
+		max = 2,
+		step = 0.01,
+		get = function()
+			return get("refresh_rate") or 0.05
+		end,
+		set = function(_, value)
+			set("refresh_rate", value)
+		end,
+	})
+	add("event", toggleOption("Unit Events", "event", true))
+	add("unit_aura", toggleOption("UNIT_AURA Refresh", "disable_unit_aura", true))
+	add("reset_filters", {
+		type = "execute",
+		name = "Reset Raid Buff/Debuff Filters",
+		confirm = true,
+		func = function()
+			local raid = getRaidProfile()
+			if not raid then
+				return
+			end
+			raid.self_buff = {}
+			raid.buffs = 5
+			raid.debuffs = 5
+			raid[1] = {}
+			raid[2] = {}
+			raid.b = nil
+			raid.d = nil
+			raid.disable_healer_hot_filter = nil
+			updateRaidFrame()
+		end,
+	})
+	return {
+		type = "group",
+		name = "Raid Frame Settings",
+		order = 2,
+		args = args,
+	}
+end
+
+local function buildUnitFrameSettings()
+	return {
+		type = "group",
+		name = "Unit Frame Settings",
+		order = 0,
+		args = {
+			showUnitFrameAuras = {
+				type = "toggle",
+				name = "Show Buffs and Debuffs",
+				desc = "Display all buffs and debuffs on QUI unit frames. Enabled by default.",
+				width = "full",
+				order = 1,
+				get = function()
+					local profile = QUI.db and QUI.db.profile
+					return not profile or profile.showUnitFrameAuras ~= false
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.showUnitFrameAuras = value and true or false
+					end
+					if QUI.UnitFrame and QUI.UnitFrame.RefreshAllAuras then
+						QUI.UnitFrame:RefreshAllAuras()
+					end
+				end,
+			},
+		},
+	}
+end
+
 local function buildOptionsTable()
 	local FC = QUI.FrameConfig
 	local options = {
@@ -214,6 +566,12 @@ local function buildOptionsTable()
 			local group = categoryGroups[category]
 			group.args[entry.id] = buildFrameGroup(entry, entry.order or index)
 		end
+	end
+
+	categoryGroups.unitframe.args.unitframe_settings = buildUnitFrameSettings()
+	local raidSettings = buildRaidFrameSettings()
+	if raidSettings then
+		categoryGroups.raidframe.args.raidframe_settings = raidSettings
 	end
 
 	for key, group in pairs(categoryGroups) do
