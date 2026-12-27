@@ -293,7 +293,24 @@ local function buildRaidFrameSettings()
 			set("resourcebar_length", value)
 		end,
 	})
-	add("solo", toggleOption("Show Solo", "show_solo", true, "Show your own frame when not in a party or raid."))
+	add("solo", {
+		type = "toggle",
+		name = "Show Solo",
+		desc = "Show your own frame when not in a party or raid. Disabled by default for QUI; QUI Raid / Party Frames normally stay hidden while solo.",
+		width = "full",
+		get = function()
+			local raid = getRaidProfile()
+			return raid ~= nil and raid.show_solo == false
+		end,
+		set = function(_, value)
+			local raid = getRaidProfile()
+			if not raid then
+				return
+			end
+			raid.show_solo = not value
+			updateRaidFrame()
+		end,
+	})
 	add("enable_blizzard", {
 		type = "toggle",
 		name = "Show Blizzard Compact Raid Frames",

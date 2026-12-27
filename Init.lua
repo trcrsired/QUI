@@ -91,6 +91,7 @@ function QUI:OnInitialize()
 		raidframe = {
 			width = 70,
 			height = 60,
+			show_solo = true,
 			refresh_rate = 0.05,
 			font_size = 12,
 			resourcebar_length = 10,

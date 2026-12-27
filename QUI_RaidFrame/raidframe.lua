@@ -1312,6 +1312,84 @@ local function get_layout_config()
 	return nil
 end
 
+local function getPlayerSpecRole()
+	local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	if type(getSpec) ~= "function" then
+		return nil
+	end
+	local ok, spec = pcall(getSpec)
+	if not ok or spec == nil or is_secret(spec) then
+		return nil
+	end
+	local getRole = GetSpecializationRole
+	if type(getRole) == "function" then
+		local okRole, role = pcall(getRole, spec)
+		if okRole and role ~= nil and not is_secret(role) then
+			return role
+		end
+	end
+	local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	if type(getInfo) == "function" then
+		local okInfo, specID, name, description, icon, role = pcall(getInfo, spec)
+		if okInfo and role ~= nil and not is_secret(role) then
+			return role
+		end
+	end
+	return nil
+end
+
+local function getDefaultRaidFrameLayout()
+	if getPlayerSpecRole() == "HEALER" then
+		-- Centered between QUI's default Player Frame and Target Frame.
+		return "BOTTOM", 0, 140
+	end
+	return "BOTTOMLEFT", 0, 370
+end
+
+local function migrateRaidFrameDefaultLayout()
+	local profile = QUI.db and QUI.db.profile
+	local frames = profile and profile.frames
+	local cfg = frames and frames.raidframe
+	if not cfg then
+		return false
+	end
+	local anchor = cfg.anchor
+	local x = tonumber(cfg.x)
+	local y = tonumber(cfg.y)
+	local oldDefault = (anchor == nil or anchor == "BOTTOMLEFT")
+		and (x == nil or floor(x + 0.5) == 0)
+		and (y == nil or floor(y + 0.5) == 370)
+	local healerDefault = (anchor == nil or anchor == "BOTTOM")
+		and (x == nil or floor(x + 0.5) == 0)
+		and (y == nil or floor(y + 0.5) == 140)
+	if not (oldDefault or healerDefault) then
+		return false
+	end
+	local newAnchor, newX, newY = getDefaultRaidFrameLayout()
+	if anchor == newAnchor and x and y
+		and floor(x + 0.5) == floor(newX + 0.5)
+		and floor(y + 0.5) == floor(newY + 0.5) then
+		return false
+	end
+	cfg.anchor = newAnchor
+	cfg.x = newX
+	cfg.y = newY
+	return true
+end
+
+local function updateRaidFrameDefaultLayout()
+	local anchor, x, y = getDefaultRaidFrameLayout()
+	local entry = FrameConfig and FrameConfig.entries and FrameConfig.entries.raidframe
+	if entry and entry.defaults then
+		entry.defaults.anchor = anchor
+		entry.defaults.x = x
+		entry.defaults.y = y
+	end
+	if migrateRaidFrameDefaultLayout() and FrameConfig and FrameConfig.Apply then
+		FrameConfig:Apply("raidframe")
+	end
+end
+
 function CRaidFrame:ApplyLayout(cfg)
 	local root = crf_frame or self.crf_frame
 	if not root then
@@ -1544,6 +1622,22 @@ function CRaidFrame:OnEnable()
 		crf_frame[i] = ele
 	end
 	CRaidFrame.crf_frame = crf_frame
+	local defaultAnchor, defaultX, defaultY = getDefaultRaidFrameLayout()
+	migrateRaidFrameDefaultLayout()
+	if not CRaidFrame._specWatcher then
+		local watcher = CreateFrame("Frame")
+		watcher:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+		watcher:SetScript("OnEvent", function()
+			if InCombatLockdown() then
+				return
+			end
+			updateRaidFrameDefaultLayout()
+			if CRaidFrame.Update then
+				CRaidFrame.Update()
+			end
+		end)
+		CRaidFrame._specWatcher = watcher
+	end
 	if FrameConfig and FrameConfig.Register then
 		FrameConfig:Register({
 			id = "raidframe",
@@ -1551,9 +1645,9 @@ function CRaidFrame:OnEnable()
 			category = "raidframe",
 			order = 1,
 			defaults = {
-				anchor = "BOTTOMLEFT",
-				x = 0,
-				y = 370,
+				anchor = defaultAnchor,
+				x = defaultX,
+				y = defaultY,
 				width = 70,
 				height = 60,
 				scale = 1,
