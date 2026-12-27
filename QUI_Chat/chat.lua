@@ -125,6 +125,13 @@ style_editbox = function(editBox, index)
 	end
 	styled_editboxes[editBox] = true
 
+	-- Blizzard's chat edit box template uses alt-arrow mode (ignoreArrows), so
+	-- plain Left/Right arrow keys do not move the text cursor. Keep arrow keys
+	-- working normally for cursor movement like QUI has always done.
+	if type(editBox.SetAltArrowKeyMode) == "function" then
+		editBox:SetAltArrowKeyMode(false)
+	end
+
 	local name = editBox:GetName()
 	local keys = { "Left", "Right", "Mid", "FocusLeft", "FocusRight", "FocusMid", "focusLeft", "focusRight", "focusMid" }
 	for _, key in ipairs(keys) do
