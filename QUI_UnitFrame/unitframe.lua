@@ -195,11 +195,40 @@ local function collect_auras(unit, filter)
 						applications = rawApplications
 					end
 				end
-				result[#result + 1] = { icon = icon, applications = applications }
+				local spellId
+				local okSpell, rawSpellId = pcall(function() return aura.spellId end)
+				if okSpell and not issecret(rawSpellId) and type(rawSpellId) == "number" then
+					spellId = rawSpellId
+				end
+				result[#result + 1] = { icon = icon, applications = applications, spellId = spellId }
 			end
 		end
 	end
 	return result, true
+end
+
+local function filter_party_important_buffs(buffs)
+	local raid = QUI.db and QUI.db.profile and QUI.db.profile.raidframe
+	if raid and raid.disable_healer_hot_filter then
+		return buffs
+	end
+	local raidFrame = QUI.RaidFrame
+	local getSpellIds = raidFrame and raidFrame.GetSpellIds
+	if type(getSpellIds) ~= "function" then
+		return buffs
+	end
+	local ok, spellIds = pcall(getSpellIds)
+	if not ok or type(spellIds) ~= "table" then
+		return buffs
+	end
+	local filtered = {}
+	for i = 1, #buffs do
+		local aura = buffs[i]
+		if aura.secret or (aura.spellId ~= nil and spellIds[aura.spellId]) then
+			filtered[#filtered + 1] = aura
+		end
+	end
+	return filtered
 end
 
 local function create_aura_icon(parent)
@@ -287,8 +316,12 @@ local function update_frame_auras(data)
 	if not debuff_ok then
 		debuffs = {}
 	end
-	set_aura_icons(data.buff_container, data.buff_icons, buffs, true)
-	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, false)
+	local overlay = data.def and data.def.partyOnly == true
+	if overlay then
+		buffs = filter_party_important_buffs(buffs)
+	end
+	set_aura_icons(data.buff_container, data.buff_icons, buffs, not overlay)
+	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, overlay)
 end
 
 local UNIT_DEFS = {
@@ -473,7 +506,7 @@ local function cofunc(def)
 	end
 	frame:SetAllPoints(realframe)
 	secureunitbutton:SetAllPoints(realframe)
-	local current = coroutine.running()
+	local update_unit
 	local function unit_matches(u)
 		if u == nil then
 			return true
@@ -493,12 +526,14 @@ local function cofunc(def)
 		return false
 	end
 	local function resume(tag, event, u)
-		if unit_matches(u) then
-			coroutine.resume(current, tag, event)
+		if update_unit and unit_matches(u) then
+			update_unit(tag, event)
 		end
 	end
 	local function nounit(tag, ...)
-		coroutine.resume(current, tag)
+		if update_unit then
+			update_unit(tag)
+		end
 	end
 	realframe:SetSize(120, 64)
 	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", getUnitFrameDefaultX(def), def.y or 0)
@@ -543,8 +578,8 @@ local function cofunc(def)
 		resource_height = 10,
 	}
 	local function refresh_unit()
-		if coroutine.status(current) == "suspended" then
-			coroutine.resume(current, 0, "QUI_LAYOUT")
+		if update_unit then
+			update_unit(0, "QUI_LAYOUT")
 		end
 	end
 	local function apply_layout(width, height)
@@ -700,10 +735,15 @@ local function cofunc(def)
 
 	local buff_container = CreateFrame("Frame", nil, frame)
 	buff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
-	buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
 	local debuff_container = CreateFrame("Frame", nil, frame)
 	debuff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
-	debuff_container:SetPoint("TOP", font, "BOTTOM", 0, -15)
+	if def.partyOnly then
+		buff_container:SetPoint("TOPLEFT", realframe, "TOPLEFT", 2, -2)
+		debuff_container:SetPoint("BOTTOMLEFT", realframe, "BOTTOMLEFT", 2, 2)
+	else
+		buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
+		debuff_container:SetPoint("TOP", font, "BOTTOM", 0, -15)
+	end
 
 	local data = {
 		unit = unit,
@@ -820,11 +860,12 @@ local function cofunc(def)
 	end
 
 	local function resume4()
-		coroutine.resume(current, 4)
+		if update_unit then
+			update_unit(4)
+		end
 	end
 	local ticker
 	local class_colors = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
-	local tag = 0
 	local lastguid
 	-- 12.2 returns UnitHealth/UnitHealthMax/UnitPower/UnitPowerMax as secret
 	-- Quantity-tagged values even for the player. Pass them only to
@@ -832,7 +873,7 @@ local function cofunc(def)
 	-- never to Lua arithmetic, comparisons, SetAlpha or statusbar color alpha.
 	local UnitPowerMax = UnitPowerMax
 	local UnitPower = UnitPower
-	while true do
+	local function update_unit_body(tag, event)
 		repeat
 		local guid
 		local okGuid, guidValue = pcall(UnitGUID, unit)
@@ -1046,8 +1087,9 @@ local function cofunc(def)
 			update_frame_auras(data)
 		end
 		until true
-		tag, event = coroutine.yield()
 	end
+	update_unit = update_unit_body
+	update_unit(0)
 end
 
 function UnitFrame:RefreshAllAuras()
@@ -1110,7 +1152,7 @@ function UnitFrame:OnInitialize()
 	end
 	self.frames = {}
 	for _, def in ipairs(UNIT_DEFS) do
-		coroutine.wrap(cofunc)(def)
+		cofunc(def)
 	end
 	migratePartyFrameDefaultLayout()
 	updateHealerRightFrameDefaults()
