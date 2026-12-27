@@ -18,6 +18,9 @@ hide_left_right(CharacterSecondaryHandSlot)
 if CharacterStatsPane and CharacterStatsPane.ClassBackground then
 CharacterStatsPane.ClassBackground:SetAlpha(0)
 end
+if CharacterStatsPaneScrollBox and CharacterStatsPaneScrollBox.ClassBackground then
+CharacterStatsPaneScrollBox.ClassBackground:SetAlpha(0)
+end
 
 QUI.KillFrameLMRBorder("CharacterFrameTab1")
 QUI.KillFrameLMRBorder("CharacterFrameTab2")
@@ -71,7 +74,7 @@ for k,v in pairs(CharacterModelFrame) do
 	end
 end
 
-if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE then
+if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAMELOT) then
 function QUI:PaperDollBgDesaturate()
 	CharacterModelFrameBackgroundTopLeft:SetDesaturated(false)
 	CharacterModelFrameBackgroundTopRight:SetDesaturated(false)

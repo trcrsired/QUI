@@ -3,7 +3,7 @@ local BorderFrame = WorldMapFrame.BorderFrame
 
 QUI.KillFrameNineSlice(BorderFrame)
 
-if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE then
+if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAMELOT) then
 
 for k,v in pairs(WorldMapFrame.NavBar) do
    if type(k)=="string" and k:find("InsetBorder") then

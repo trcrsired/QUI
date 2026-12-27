@@ -1,6 +1,6 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 
-if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
+if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
 
 do
 local microbar = CreateFrame("Frame",nil,UIParent)
@@ -111,7 +111,7 @@ end
 -- WoW 12.2 mainline system bar (micro menu + bags). Skin Blizzard's frames
 -- in place so click handlers, tooltips, notifications, Edit Mode and bag
 -- update logic keep working; only artwork and backgrounds change.
-if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
+if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAMELOT) and MicroButtonAndBagsBar then
 	local _G = _G
 
 	local WHITE8X8 = [[Interface\Buttons\WHITE8X8]]

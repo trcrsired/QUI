@@ -1392,7 +1392,7 @@ do
 	KillFrame(MultiBarRight)
 	-- Hide MultiBar Buttons, but keep the bars alive
 
-	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
+	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
 		for i=1,12 do
 			KillFrame(_G["ActionButton" .. i])
 			KillFrame(_G["MultiBarBottomLeftButton" .. i])
@@ -1404,14 +1404,14 @@ do
 			KillFrame(_G["MultiCastActionButton" .. i])
 		end
 	end
-	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
+	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
 		if ActionBarController then
 			ActionBarController:UnregisterAllEvents()
 		end
 		ActionBarController:RegisterEvent('PLAYER_ENTERING_WORLD')
 	end
 	KillFrame(MainMenuBar)
-	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
+	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
 		if MicroButtonAndBagsBar then
 			MicroButtonAndBagsBar:Show()
 		end
@@ -1719,7 +1719,7 @@ local function maincofunc()
 	end
 	do
 		local tbls 
-		if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE then
+		if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAMELOT) then
 			tbls = {{"ACTIONBAR_UPDATE_STATE","ACTIONBAR_UPDATE_USABLE","COMPANION_UPDATE","PLAYER_TALENT_UPDATE","ACTIONBAR_UPDATE_USABLE","SPELL_UPDATE_CHARGES","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","PLAYER_ENTER_COMBAT","PLAYER_LEAVE_COMBAT"
 --[[
 			,"ACTION_RANGE_CHECK_UPDATE"

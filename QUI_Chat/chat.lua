@@ -2,7 +2,7 @@ local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
 local skinbutton = QUI.skin_button
 
 local _G = _G
-local is_mainline = WOW_PROJECT_ID == WOW_PROJECT_MAINLINE
+local is_mainline = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAMELOT)
 
 local FONT = STANDARD_TEXT_FONT or [[Fonts\FRIZQT__.TTF]]
 

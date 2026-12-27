@@ -47,7 +47,7 @@ local function skinbutton(button)
 	button:HookScript("OnLeave",on_leave)
 end
 
-if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE then
+if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
 	MainMenuBarBackpackButton:ClearAllPoints()
 	MainMenuBarBackpackButton:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",0,0)
 end
