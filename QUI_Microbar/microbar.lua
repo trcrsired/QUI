@@ -266,18 +266,10 @@ if WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and MicroButtonAndBagsBar then
 		end
 		styled_bags[button] = true
 
-		-- Blizzard's backpack button draws its actual bag icon from the
-		-- normal/pushed atlases; keep those visible. Other bag slots draw
-		-- their equipped bag icon texture over the atlas ring, so only hide
-		-- the ring there.
-		if not is_backpack then
-			local normal = button.GetNormalTexture and button:GetNormalTexture()
-			local pushed = button.GetPushedTexture and button:GetPushedTexture()
-			local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
-			if normal then normal:SetAlpha(0) end
-			if pushed then pushed:SetAlpha(0) end
-			if highlight then highlight:SetAlpha(0) end
-		end
+		-- Keep Blizzard's normal/pushed/highlight bag art visible for every
+		-- bag button: in 12.2 the bag slot artwork lives in those textures
+		-- (backpack uses bag-main, sub slots use bag-border/bag-reagent-border),
+		-- so hiding them leaves the buttons blank.
 		if button.SlotHighlightTexture then
 			button.SlotHighlightTexture:SetAlpha(0.35)
 		end
