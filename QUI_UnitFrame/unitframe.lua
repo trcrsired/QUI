@@ -397,9 +397,9 @@ local UNIT_DEFS = {
 	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 200 },
 	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 305, y = 200, width = 90, height = 48 },
 	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 400 },
-	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 400 },
+	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 400, width = 90, height = 48 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
-	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
+	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140, width = 90, height = 48 },
 	{ unit = "player", id = "unitframe_partyplayer", label = "Party Frame (Player)", order = 9, anchor = "BOTTOM", x = -260, y = 200, partyOnly = true },
 	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -130, y = 200, partyOnly = true },
 	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = 0, y = 200, partyOnly = true },
@@ -494,7 +494,8 @@ local function updateHealerRightFrameDefaults()
 			entry.defaults.height = newH
 		end
 		local oldPositions = OLD_UNIT_FRAME_DEFAULT_POSITIONS[def.id]
-		local special = HEALER_RIGHT_FRAME_IDS[def.id] or oldPositions
+		local hasCustomSize = (def.width and def.width ~= 120) or (def.height and def.height ~= 64)
+		local special = HEALER_RIGHT_FRAME_IDS[def.id] or oldPositions or hasCustomSize
 		if special then
 			local cfg = frames and frames[def.id]
 			if type(cfg) == "table" then
@@ -514,14 +515,14 @@ local function updateHealerRightFrameDefaults()
 						end
 					end
 				end
-				local targettargetResize = def.id == "unitframe_targettarget"
-				local sizeMatched = targettargetResize and tonumber(cfg.width) == 120 and tonumber(cfg.height) == 64
+				local sizeResize = hasCustomSize
+				local sizeMatched = sizeResize and tonumber(cfg.width) == 120 and tonumber(cfg.height) == 64
 				if matched or sizeMatched then
 					local newCfgX = matched and newX or x
 					local newCfgY = matched and newY or y
 					local newCfgW = tonumber(cfg.width)
 					local newCfgH = tonumber(cfg.height)
-					if targettargetResize then
+					if sizeResize then
 						newCfgW = (newCfgW == 120) and newW or newCfgW
 						newCfgH = (newCfgH == 64) and newH or newCfgH
 					end
