@@ -88,13 +88,46 @@ function QUI:OnInitialize()
 	else
 		QUI.ADDON_LOADED = nil
 	end
-	if self.db.profile.enableRaidFrame == true then
-		local loader = CreateFrame("Frame")
+	local profile = self.db.profile
+	local load_at_launch = profile.loadRaidFrameAtLaunch == true or profile.enableRaidFrame == true
+	local loader = CreateFrame("Frame")
+	if load_at_launch then
 		loader:RegisterEvent("PLAYER_LOGIN")
 		loader:SetScript("OnEvent", function(frame)
 			frame:UnregisterEvent("PLAYER_LOGIN")
-			if QUI.db and QUI.db.profile and QUI.db.profile.enableRaidFrame == true and not QUI.RaidFrame then
-				LoadAddOn("QUI_RaidFrame")
+			if QUI.RaidFrame then
+				return
+			end
+			if QUI.db and QUI.db.profile and (QUI.db.profile.loadRaidFrameAtLaunch == true or QUI.db.profile.enableRaidFrame == true) then
+				if InCombatLockdown() then
+					frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+				else
+					LoadAddOn("QUI_RaidFrame")
+				end
+			end
+		end)
+	else
+		-- Default: keep QUI_RaidFrame unloaded until the player actually
+		-- enters a party/raid, so Blizzard's compact raid frames are never
+		-- touched while solo and no taint is introduced at login.
+		loader:RegisterEvent("PLAYER_LOGIN")
+		loader:RegisterEvent("PLAYER_ENTERING_WORLD")
+		loader:RegisterEvent("GROUP_ROSTER_UPDATE")
+		loader:RegisterEvent("RAID_ROSTER_UPDATE")
+		loader:RegisterEvent("PLAYER_REGEN_ENABLED")
+		loader:SetScript("OnEvent", function(frame)
+			if QUI.RaidFrame then
+				frame:UnregisterAllEvents()
+				return
+			end
+			if InCombatLockdown() then
+				return
+			end
+			if IsInGroup and IsInGroup() then
+				local loaded = LoadAddOn("QUI_RaidFrame")
+				if loaded and QUI.RaidFrame then
+					frame:UnregisterAllEvents()
+				end
 			end
 		end)
 	end

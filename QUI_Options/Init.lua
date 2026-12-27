@@ -174,15 +174,16 @@ local function buildRaidFrameSettings()
 	local profile = QUI.db and QUI.db.profile
 	add("enableRaidFrame", {
 		type = "toggle",
-		name = "Enable QUI Raid / Party Frames",
-		desc = "Load and show QUI's raid/party frames. Disabled by default so Blizzard's compact raid frames remain untouched. Reload the UI after changing this option.",
+		name = "Load Raid / Party Frames at Launch",
+		desc = "Disabled by default: QUI Raid / Party Frames stay unloaded until you join a group (on demand), keeping Blizzard's compact raid frames untouched while solo. Enabled: load them as soon as the UI starts. Reload the UI after changing this option.",
 		width = "full",
 		get = function()
-			return profile and profile.enableRaidFrame == true
+			return profile and (profile.loadRaidFrameAtLaunch == true or profile.enableRaidFrame == true)
 		end,
 		set = function(_, value)
 			if profile then
-				profile.enableRaidFrame = value and true or nil
+				profile.loadRaidFrameAtLaunch = value and true or nil
+				profile.enableRaidFrame = nil
 			end
 		end,
 	})
@@ -675,6 +676,15 @@ function QUI_Options:OnInitialize()
 	QUI.db.RegisterCallback(self, "OnProfileChanged")
 	QUI.db.RegisterCallback(self, "OnProfileCopied", "OnProfileChanged")
 	QUI.db.RegisterCallback(self, "OnProfileReset", "OnProfileChanged")
+end
+
+function QUI_Options:RebuildOptions()
+	self.options = buildOptionsTable()
+	AceConfig:RegisterOptionsTable("QUI", self.options, nil)
+	local registry = LibStub("AceConfigRegistry-3.0", true)
+	if registry and registry.NotifyChange then
+		registry:NotifyChange("QUI")
+	end
 end
 
 function QUI_Options:OpenOptions()

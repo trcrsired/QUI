@@ -1553,4 +1553,8 @@ function CRaidFrame:OnEnable()
 	end
 	CRaidFrame.ready = true
 	CRaidFrame.Update()
+	local options = LibStub("AceAddon-3.0"):GetAddon("QUI_Options", true)
+	if options and options.RebuildOptions then
+		options:RebuildOptions()
+	end
 end
