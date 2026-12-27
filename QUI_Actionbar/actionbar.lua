@@ -271,6 +271,40 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		end
 	end
 
+	local showCooldownSeconds = true
+	local function applyCooldownNumbers(button)
+		if not button or not button.cooldown then
+			return
+		end
+		local cooldown = button.cooldown
+		if cooldown.SetHideCountdownNumbers then
+			cooldown:SetHideCountdownNumbers(not showCooldownSeconds)
+		end
+		if showCooldownSeconds then
+			if cooldown.SetCountdownAbbrevThreshold then
+				cooldown:SetCountdownAbbrevThreshold(86400)
+			end
+			if cooldown.SetCountdownFont then
+				cooldown:SetCountdownFont("GameFontHighlightSmallOutline")
+			end
+		end
+	end
+
+	local function setShowCooldownSeconds(value)
+		showCooldownSeconds = value ~= false
+		for button in pairs(styledButtons) do
+			applyCooldownNumbers(button)
+		end
+	end
+
+	if type(ActionButton_UpdateCooldownNumberHidden) == "function" and hooksecurefunc then
+		hooksecurefunc("ActionButton_UpdateCooldownNumberHidden", function(button)
+			if button and styledButtons[button] then
+				applyCooldownNumbers(button)
+			end
+		end)
+	end
+
 	local function setActionButtonFonts(button, buttonSize, frameScale)
 		if not button then
 			return
@@ -428,6 +462,7 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 		setupCooldown(button.cooldown)
 		setupCooldown(button.lossOfControlCooldown)
 		setupCooldown(button.chargeCooldown)
+		applyCooldownNumbers(button)
 
 		if button.AutoCastOverlay then
 			local size = floor(min(button:GetWidth(), button:GetHeight()) * 0.8)
@@ -499,14 +534,17 @@ if MainActionBar and MainActionBar.actionButtons and MultiBarBottomLeft and Mult
 			-- default-true values once defaults change.
 			showMacroNames = false,
 			lockActionBarSpells = false,
+			showCooldownSeconds = true,
 		},
 		fields = {
 			{ key = "showMacroNames", name = "Show Macro Name on Action Bars", type = "toggle", width = "full" },
 			{ key = "lockActionBarSpells", name = "Lock Action Bar Spells", desc = "Prevent accidentally dragging spells or actions off the action bars. Uses Blizzard's Lock Action Bars setting.", type = "toggle", width = "full" },
+			{ key = "showCooldownSeconds", name = "Show Cooldown Seconds", desc = "Show remaining cooldown numbers on action bar buttons.", type = "toggle", width = "full" },
 		},
 		apply = function(cfg)
 			setShowMacroName(cfg.showMacroNames == true)
 			setActionBarsLocked(cfg.lockActionBarSpells == true)
+			setShowCooldownSeconds(cfg.showCooldownSeconds ~= false)
 		end,
 	})
 
