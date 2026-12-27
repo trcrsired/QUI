@@ -1,3 +1,4 @@
+-- CurseForge release build trigger
 local QUI = LibStub("AceAddon-3.0"):NewAddon("QUI","AceEvent-3.0","AceConsole-3.0","AceHook-3.0")
 
 QUI.UIHider = CreateFrame("Frame")
