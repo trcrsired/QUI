@@ -501,7 +501,9 @@ local function cofunc(def)
 	secureunitbutton:SetAttribute("type2", "togglemenu")
 	secureunitbutton:RegisterForClicks("AnyDown")
 	secureunitbutton.unit = unit
-	if RegisterUnitWatch then
+	if def.partyOnly and unit == "player" and RegisterStateDriver then
+		pcall(RegisterStateDriver, secureunitbutton, "visibility", "[group:party] show; hide")
+	elseif RegisterUnitWatch then
 		pcall(RegisterUnitWatch, secureunitbutton)
 	end
 	frame:SetAllPoints(realframe)
@@ -537,11 +539,6 @@ local function cofunc(def)
 	end
 	realframe:SetSize(120, 64)
 	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", getUnitFrameDefaultX(def), def.y or 0)
-	if def.partyOnly and RegisterStateDriver then
-		-- Protected parent frame: visibility must be driven securely so it can
-		-- show/hide in combat without calling Frame:Show/Hide from addon code.
-		pcall(RegisterStateDriver, realframe, "visibility", "[group:party] show; hide")
-	end
 	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
 	statusbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
