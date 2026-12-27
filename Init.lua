@@ -27,6 +27,57 @@ local GetNumAddOns = QUI_C_AddOns.GetNumAddOns
 local IsAddOnLoaded = QUI_C_AddOns.IsAddOnLoaded
 local LoadAddOn = QUI_C_AddOns.LoadAddOn
 
+local OTHER_RAID_FRAME_ADDONS = {
+	"CRaidFrame",
+	"Grid",
+	"Grid2",
+	"VuhDo",
+	"HealBot",
+	"HealBot_Continued",
+	"Cell",
+	"Plexus",
+	"Aptechka",
+	"HealKit",
+	"URF",
+	"URF_Forever",
+	"sRaidFrames",
+	"PerfectRaid",
+	"InvenRaidFrames3",
+	"Healium",
+	"ShadowedUnitFrames",
+	"ZPerl",
+	"XPerl",
+	"PitBull",
+}
+
+function QUI:IsOtherRaidFrameAddonLoaded()
+	local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	if type(isLoaded) ~= "function" then
+		return false
+	end
+	for _, addon in ipairs(OTHER_RAID_FRAME_ADDONS) do
+		local ok, loaded = pcall(isLoaded, addon)
+		if ok and loaded then
+			return true, addon
+		end
+	end
+	return false
+end
+
+function QUI:ShouldSkipRaidFrameLoad()
+	local profile = self.db and self.db.profile
+	if profile and profile.skipRaidFrameIfOtherLoaded == false then
+		return false
+	end
+	local other, addon = self:IsOtherRaidFrameAddonLoaded()
+	if other then
+		self.raidFrameSkippedFor = addon
+		return true
+	end
+	self.raidFrameSkippedFor = nil
+	return false
+end
+
 
 function QUI:OnInitialize()
 	local LSM = LibStub("LibSharedMedia-3.0", true)
@@ -36,6 +87,7 @@ function QUI:OnInitialize()
 	self.db = LibStub("AceDB-3.0"):New("QUIDB",{profile = {
 		frames = {},
 		showUnitFrameAuras = true,
+		skipRaidFrameIfOtherLoaded = true,
 		raidframe = {
 			width = 70,
 			height = 60,
@@ -98,6 +150,9 @@ function QUI:OnInitialize()
 			if QUI.RaidFrame then
 				return
 			end
+			if QUI:ShouldSkipRaidFrameLoad() then
+				return
+			end
 			if QUI.db and QUI.db.profile and (QUI.db.profile.loadRaidFrameAtLaunch == true or QUI.db.profile.enableRaidFrame == true) then
 				if InCombatLockdown() then
 					frame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -121,6 +176,10 @@ function QUI:OnInitialize()
 				return
 			end
 			if InCombatLockdown() then
+				return
+			end
+			if QUI:ShouldSkipRaidFrameLoad() then
+				frame:UnregisterAllEvents()
 				return
 			end
 			if IsInGroup and IsInGroup() then

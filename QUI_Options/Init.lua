@@ -187,6 +187,20 @@ local function buildRaidFrameSettings()
 			end
 		end,
 	})
+	add("skipRaidFrameIfOtherLoaded", {
+		type = "toggle",
+		name = "Do Not Load If Another Raid Frame Addon Is Loaded",
+		desc = "Enabled by default. Keep QUI Raid / Party Frames unloaded when another known raid-frame addon is loaded (CRaidFrame, Grid/Grid2, VuhDo, HealBot, Cell, Plexus, Aptechka, etc.). Only loaded addons count; disabled addons do not. Reload the UI after changing this option.",
+		width = "full",
+		get = function()
+			return not profile or profile.skipRaidFrameIfOtherLoaded ~= false
+		end,
+		set = function(_, value)
+			if profile then
+				profile.skipRaidFrameIfOtherLoaded = value and true or false
+			end
+		end,
+	})
 	if not getRaidProfile() then
 		return {
 			type = "group",
