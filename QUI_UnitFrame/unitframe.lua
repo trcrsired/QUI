@@ -437,11 +437,46 @@ local function cofunc(def)
 		end
 	end
 
+	local function compact_component(value)
+		local text = string.format("%.1f", value)
+		text = string.gsub(text, "%.0$", "")
+		return text
+	end
+
+	local function abbreviate_number(value)
+		local abs_value = math.abs(value)
+		if abs_value >= 1e12 then
+			return compact_component(value / 1e12) .. "t"
+		elseif abs_value >= 1e9 then
+			return compact_component(value / 1e9) .. "b"
+		elseif abs_value >= 1e6 then
+			return compact_component(value / 1e6) .. "m"
+		elseif abs_value >= 1e3 then
+			return compact_component(value / 1e3) .. "k"
+		end
+		return string.format("%d", value)
+	end
+
+	local function set_numeric_text(fontstring, value, is_secret)
+		if not is_secret then
+			fontstring:SetText(abbreviate_number(value))
+			return
+		end
+		if AbbreviateLargeNumbers then
+			local ok, text = pcall(AbbreviateLargeNumbers, value)
+			if ok and type(text) == "string" then
+				fontstring:SetText(text)
+				return
+			end
+		end
+		set_formatted(fontstring, "%d", value)
+	end
+
 	local function set_value_text(current_text, max_text, unit, value, maxvalue, is_secret, is_health)
 		current_text:Show()
 		if not layout.show_percent then
-			set_formatted(current_text, "%d", value)
-			set_formatted(max_text, "%d", maxvalue)
+			set_numeric_text(current_text, value, is_secret)
+			set_numeric_text(max_text, maxvalue, is_secret)
 			max_text:Show()
 			return
 		end
