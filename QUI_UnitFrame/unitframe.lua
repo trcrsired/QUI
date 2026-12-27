@@ -301,6 +301,8 @@ local function hide_all_icons(icons)
 	end
 end
 
+local setup_party_aura_overlay, update_party_aura_candidate
+
 local function update_frame_auras(data)
 	local profile = QUI.db and QUI.db.profile
 	if profile and profile.showUnitFrameAuras == false then
@@ -585,7 +587,7 @@ local function get_party_buff_candidate()
 	return nil, false
 end
 
-local function setup_party_aura_overlay(data)
+setup_party_aura_overlay = function(data)
 	if data.party_aura then
 		return data.party_aura.ready
 	end
@@ -607,7 +609,7 @@ local function setup_party_aura_overlay(data)
 	return state.ready
 end
 
-local function update_party_aura_candidate(data)
+update_party_aura_candidate = function(data)
 	local state = data.party_aura
 	if not state or not state.ready or state.has_candidate or state.no_candidate then
 		return
