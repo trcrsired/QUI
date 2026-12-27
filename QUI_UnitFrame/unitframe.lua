@@ -395,7 +395,7 @@ end
 local UNIT_DEFS = {
 	{ unit = "player", id = "unitframe_player", label = "Player Frame", order = 1, anchor = "BOTTOM", x = -420, y = 200 },
 	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 200 },
-	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 420, y = 148, width = 90, height = 48 },
+	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 535, y = 148, width = 90, height = 48 },
 	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 320 },
 	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 320 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
@@ -469,7 +469,7 @@ end
 local OLD_UNIT_FRAME_DEFAULT_POSITIONS = {
 	unitframe_player = { { x = -420, y = 140 } },
 	unitframe_target = { { x = 420, y = 140 }, { x = 480, y = 140 }, { x = 520, y = 140 } },
-	unitframe_targettarget = { { x = 290, y = 140 }, { x = 350, y = 140 }, { x = 390, y = 140 } },
+	unitframe_targettarget = { { x = 290, y = 140 }, { x = 350, y = 140 }, { x = 390, y = 140 }, { x = 520, y = 148 } },
 	unitframe_focus = { { x = 420, y = 260 }, { x = 480, y = 260 }, { x = 520, y = 260 } },
 	unitframe_focustarget = { { x = 290, y = 260 }, { x = 350, y = 260 }, { x = 390, y = 260 } },
 }
