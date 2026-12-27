@@ -45,7 +45,7 @@ local HEALER_HOT_PRESETS = {
 	[105] = { [774]=true, [8936]=true, [33763]=true, [48438]=true, [155777]=true }, -- Restoration Druid
 	[256] = { [17]=true, [194384]=true, [1253593]=true }, -- Discipline Priest
 	[257] = { [139]=true, [41635]=true, [77489]=true }, -- Holy Priest
-	[270] = { [115175]=true, [119611]=true, [124682]=true, [450769]=true }, -- Mistweaver Monk
+	[270] = { [115175]=true, [119611]=true, [124682]=true, [450769]=true, [116849]=true }, -- Mistweaver Monk
 	[264] = { [974]=true, [383648]=true, [61295]=true }, -- Restoration Shaman
 	[65] = { [53563]=true, [156322]=true, [156910]=true, [1244893]=true }, -- Holy Paladin
 }
