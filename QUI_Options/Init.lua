@@ -21,7 +21,7 @@ local ANCHOR_VALUES = {
 local CATEGORIES = {
 	actionbar = { name = "Action Bars", order = 10 },
 	unitframe = { name = "Unit Frames", order = 20 },
-	raidframe = { name = "Raid / Party Frames", order = 25 },
+	raidframe = { name = "Raid Frames", order = 25 },
 	other = { name = "Other Frames", order = 30 },
 }
 
@@ -174,8 +174,8 @@ local function buildRaidFrameSettings()
 	local profile = QUI.db and QUI.db.profile
 	add("enableRaidFrame", {
 		type = "toggle",
-		name = "Load Raid / Party Frames at Launch",
-		desc = "Disabled by default: QUI Raid / Party Frames stay unloaded until you join a group (on demand), keeping Blizzard's compact raid frames untouched while solo. Enabled: load them as soon as the UI starts. Reload the UI after changing this option.",
+		name = "Load Raid Frames at Launch",
+		desc = "Disabled by default: QUI Raid Frames stay unloaded until you join a raid (on demand). Normal parties use QUI's horizontal Party Frames under Player Frame. Enabled: load raid frames as soon as the UI starts. Reload the UI after changing this option.",
 		width = "full",
 		get = function()
 			return profile and (profile.loadRaidFrameAtLaunch == true or profile.enableRaidFrame == true)
@@ -190,7 +190,7 @@ local function buildRaidFrameSettings()
 	add("skipRaidFrameIfOtherLoaded", {
 		type = "toggle",
 		name = "Do Not Load If Another Raid Frame Addon Is Loaded",
-		desc = "Enabled by default. Keep QUI Raid / Party Frames unloaded when another known raid-frame addon is loaded (CRaidFrame, Grid/Grid2, VuhDo, HealBot, Cell, Plexus, Aptechka, etc.). Only loaded addons count; disabled addons do not. Reload the UI after changing this option.",
+		desc = "Enabled by default. Keep QUI Raid Frames unloaded when another known raid-frame addon is loaded (CRaidFrame, Grid/Grid2, VuhDo, HealBot, Cell, Plexus, Aptechka, etc.). Only loaded addons count; disabled addons do not. Reload the UI after changing this option.",
 		width = "full",
 		get = function()
 			return not profile or profile.skipRaidFrameIfOtherLoaded ~= false
@@ -263,7 +263,7 @@ local function buildRaidFrameSettings()
 
 	add("layoutHeader", {
 		type = "description",
-		name = "Layout, size and position are configured in the Raid / Party Frames layout group above. Use /qui move to reposition the frame block.",
+		name = "Layout, size and position are configured in the Raid Frames layout group above. Use /qui move to reposition the frame block.",
 		width = "full",
 	})
 	add("vertical", toggleOption("Vertical Health Bars", "vertical", false, "Display health bars vertically instead of horizontally."))
@@ -296,7 +296,7 @@ local function buildRaidFrameSettings()
 	add("solo", {
 		type = "toggle",
 		name = "Show Solo",
-		desc = "Show your own frame when not in a party or raid. Disabled by default for QUI; QUI Raid / Party Frames normally stay hidden while solo.",
+		desc = "Show your own frame when not in a party or raid. Disabled by default for QUI; QUI Raid Frames normally stay hidden while solo.",
 		width = "full",
 		get = function()
 			local raid = getRaidProfile()

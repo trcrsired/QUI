@@ -7,6 +7,46 @@ local issecretvalue = issecretvalue or function() return false end
 local function is_secret(value)
 	return issecretvalue(value)
 end
+
+local function getPlayerSpecRole()
+	local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	if type(getSpec) ~= "function" then
+		return nil
+	end
+	local ok, spec = pcall(getSpec)
+	if not ok or spec == nil or is_secret(spec) then
+		return nil
+	end
+	local getRole = GetSpecializationRole
+	if type(getRole) == "function" then
+		local okRole, role = pcall(getRole, spec)
+		if okRole and role ~= nil and not is_secret(role) then
+			return role
+		end
+	end
+	local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	if type(getInfo) == "function" then
+		local okInfo, specID, name, description, icon, role = pcall(getInfo, spec)
+		if okInfo and role ~= nil and not is_secret(role) then
+			return role
+		end
+	end
+	return nil
+end
+
+local function isHealerParty()
+	if not (IsInGroup and IsInGroup()) then
+		return false
+	end
+	if IsInRaid and IsInRaid() then
+		return false
+	end
+	return getPlayerSpecRole() == "HEALER"
+end
+
+local function isVerticalLayout(profile)
+	return profile and (profile.vertical == true or isHealerParty()) or false
+end
 local C_UnitAuras_GetAuraDuration = C_UnitAuras and C_UnitAuras.GetAuraDuration
 local setup_aura_containers
 local UnitExists = UnitExists
@@ -130,7 +170,7 @@ local statusbartexturepath
 
 local function config_unitbutton(frame,secure)
 	local profile = CRaidFrame.db.profile
-	local vertical = profile.vertical
+	local vertical = isVerticalLayout(profile)
 	local virtualframe,statusbar,resourcebar,absorb_bar,border_frame = frame[1],frame[2],frame[3],frame[4],frame[9]
 	local rb = profile.resourcebar~=false
 	local rsbsz = profile.resourcebar_length
@@ -661,7 +701,7 @@ setup_aura_containers = function(frame, force)
 	local height = profile.height or statusbar:GetHeight()
 	if not width or width <= 0 then width = 70 end
 	if not height or height <= 0 then height = 60 end
-	local vertical = profile.vertical
+	local vertical = isVerticalLayout(profile)
 	local buff_count = profile.buffs or 5
 	local debuff_count = profile.debuffs or 5
 	if buff_count < 1 then buff_count = 1 end
@@ -1312,32 +1352,6 @@ local function get_layout_config()
 	return nil
 end
 
-local function getPlayerSpecRole()
-	local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
-	if type(getSpec) ~= "function" then
-		return nil
-	end
-	local ok, spec = pcall(getSpec)
-	if not ok or spec == nil or is_secret(spec) then
-		return nil
-	end
-	local getRole = GetSpecializationRole
-	if type(getRole) == "function" then
-		local okRole, role = pcall(getRole, spec)
-		if okRole and role ~= nil and not is_secret(role) then
-			return role
-		end
-	end
-	local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
-	if type(getInfo) == "function" then
-		local okInfo, specID, name, description, icon, role = pcall(getInfo, spec)
-		if okInfo and role ~= nil and not is_secret(role) then
-			return role
-		end
-	end
-	return nil
-end
-
 local function getDefaultRaidFrameLayout()
 	if getPlayerSpecRole() == "HEALER" then
 		-- Centered between QUI's default Player Frame (-420) and Target Frame (420).
@@ -1529,12 +1543,17 @@ function CRaidFrame.Update()
 	local anchor_horizontal = anchor_string:find("RIGHT") and "RIGHT" or "LEFT"
 	local child_anchor = anchor_vertical .. anchor_horizontal
 	local anchor_point = anchor_horizontal == "RIGHT" and -width or width
-	local show_solo = not profile.show_solo
+	local in_group = IsInGroup and IsInGroup()
+	local in_raid = IsInRaid and IsInRaid()
+	local show_solo = (not profile.show_solo) and not in_group
 	for i=1,#crf_frame do
 		local ele = crf_frame[i]
 		ele:ClearAllPoints()
 		ele:SetPoint(child_anchor,(i-1)*anchor_point,0)
 		ele:SetAttribute("initialConfigFunction",str)
+		ele:SetAttribute("showParty",false)
+		ele:SetAttribute("showRaid",true)
+		ele:SetAttribute("showPlayer",in_raid and true or false)
 		ele:SetAttribute("showSolo",show_solo)
 	end	
 	backdrop ={bgFile = background_hash[profile.background] or background_hash[LSM:GetDefault("background")],
@@ -1595,7 +1614,7 @@ function CRaidFrame.Update()
 	crf_frame:SetMovable(false)
 	crf_frame:EnableMouse(false)
 	if profile.resourcebar == nil then
-		resource_bar_healer_only = profile.vertical or false
+		resource_bar_healer_only = isVerticalLayout(profile)
 	else
 		resource_bar_healer_only = nil
 	end
@@ -1615,14 +1634,16 @@ function CRaidFrame:OnEnable()
 	crf_frame:SetMovable(false)
 	crf_frame:EnableMouse(false)
 	local profile = CRaidFrame.db.profile
-	local show_solo = profile and not profile.show_solo
+	local in_group = IsInGroup and IsInGroup()
+	local in_raid = IsInRaid and IsInRaid()
+	local show_solo = profile and not profile.show_solo and not in_group
 	for i=1,8 do
 		local ele = CreateFrame("Frame", "QUIRaidFrame"..i, crf_frame, "SecureGroupHeaderTemplate")
 		ele:SetAttribute("template", "SecureUnitButtonTemplate")
 		ele:SetAttribute("templateType", "Button")
-		ele:SetAttribute("showParty", true)
+		ele:SetAttribute("showParty", false)
 		ele:SetAttribute("showRaid", true)
-		ele:SetAttribute("showPlayer", true)
+		ele:SetAttribute("showPlayer", in_raid and true or false)
 		ele:SetAttribute("showSolo", show_solo)
 		ele:SetAttribute("groupFilter", i)
 		ele.initialConfigFunction = configure
@@ -1645,6 +1666,17 @@ function CRaidFrame:OnEnable()
 			end
 		end)
 		CRaidFrame._specWatcher = watcher
+	end
+	if not CRaidFrame._groupWatcher then
+		local watcher = CreateFrame("Frame")
+		watcher:RegisterEvent("GROUP_ROSTER_UPDATE")
+		watcher:RegisterEvent("RAID_ROSTER_UPDATE")
+		watcher:SetScript("OnEvent", function()
+			if CRaidFrame.ready then
+				CRaidFrame:RequestUpdate()
+			end
+		end)
+		CRaidFrame._groupWatcher = watcher
 	end
 	if FrameConfig and FrameConfig.Register then
 		FrameConfig:Register({

@@ -276,6 +276,10 @@ local UNIT_DEFS = {
 	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 260 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
 	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
+	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -420, y = 20 },
+	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = -290, y = 20 },
+	{ unit = "party3", id = "unitframe_party3", label = "Party Member 3", order = 12, anchor = "BOTTOM", x = -160, y = 20 },
+	{ unit = "party4", id = "unitframe_party4", label = "Party Member 4", order = 13, anchor = "BOTTOM", x = -30, y = 20 },
 	{ unit = "partypet1", id = "unitframe_partypet1", label = "Party Pet 1", order = 20, anchor = "BOTTOM", x = -640, y = 300 },
 	{ unit = "partypet2", id = "unitframe_partypet2", label = "Party Pet 2", order = 21, anchor = "BOTTOM", x = -640, y = 210 },
 	{ unit = "partypet3", id = "unitframe_partypet3", label = "Party Pet 3", order = 22, anchor = "BOTTOM", x = -640, y = 120 },
@@ -754,6 +758,15 @@ local function cofunc(def)
 		local okGuid, guidValue = pcall(UnitGUID, unit)
 		if okGuid and not issecret(guidValue) then
 			guid = guidValue
+		end
+		if unit:match("^party%d$") and IsInRaid and IsInRaid() then
+			frame:Hide()
+			lastguid = nil
+			if ticker then
+				ticker:Cancel()
+				ticker = nil
+			end
+			break
 		end
 		if guid == nil and not UnitExists(unit) then
 			frame:Hide()
