@@ -588,6 +588,31 @@ local function buildUnitFrameSettings()
 					end
 				end,
 			},
+			unitFrameAuraPosition = {
+				type = "select",
+				name = "Aura Position",
+				desc = "Where unit frame buffs and debuffs are displayed relative to the frame. Default is below the frame (same side as Blizzard's default target frame auras).",
+				width = "full",
+				order = 0.45,
+				values = {
+					BOTTOM = "Below Frame (Default)",
+					TOP = "Above Frame",
+					LEFT = "Left of Frame",
+					RIGHT = "Right of Frame",
+				},
+				get = function()
+					local profile = QUI.db and QUI.db.profile
+					return (profile and profile.unitFrameAuraPosition) or "BOTTOM"
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.unitFrameAuraPosition = value ~= "BOTTOM" and value or nil
+					end
+					if QUI.UnitFrame and QUI.UnitFrame.RefreshAllAuras then
+						QUI.UnitFrame:RefreshAllAuras()
+					end
+				end,
+			},
 		},
 	}
 end

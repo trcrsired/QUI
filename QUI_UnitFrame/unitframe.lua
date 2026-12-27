@@ -303,6 +303,68 @@ end
 
 local setup_party_aura_overlay, update_party_aura_candidate
 
+local function aura_container_rows(count)
+	if count <= 0 then
+		return 0
+	end
+	return floor((count - 1) / AURA_ICON_COLUMNS) + 1
+end
+
+local function position_unit_frame_auras(data, buff_count, debuff_count)
+	local buffs = data.buff_container
+	local debuffs = data.debuff_container
+	if not buffs or not debuffs then
+		return
+	end
+	local profile = QUI.db and QUI.db.profile
+	local pos = (profile and profile.unitFrameAuraPosition) or "BOTTOM"
+	local step = AURA_ICON_SIZE + AURA_ICON_SPACING
+	local width = AURA_ICON_COLUMNS * step
+	local brow = aura_container_rows(buff_count)
+	local drow = aura_container_rows(debuff_count)
+	local realframe = data.realframe
+	local function place(container, rows, point, relativePoint, x, y)
+		container:ClearAllPoints()
+		if rows <= 0 then
+			container:SetSize(1, 1)
+			container:Hide()
+			return
+		end
+		container:SetSize(width, rows * step)
+		container:SetPoint(point, realframe, relativePoint, x, y)
+		container:Show()
+	end
+	if pos == "TOP" then
+		local y = 4
+		place(buffs, brow, "BOTTOMLEFT", "TOPLEFT", 0, y)
+		if brow > 0 then
+			y = y + brow * step + 2
+		end
+		place(debuffs, drow, "BOTTOMLEFT", "TOPLEFT", 0, y)
+	elseif pos == "LEFT" then
+		local y = 0
+		place(buffs, brow, "TOPRIGHT", "TOPLEFT", -4, y)
+		if brow > 0 then
+			y = y - brow * step - 2
+		end
+		place(debuffs, drow, "TOPRIGHT", "TOPLEFT", -4, y)
+	elseif pos == "RIGHT" then
+		local y = 0
+		place(buffs, brow, "TOPLEFT", "TOPRIGHT", 4, y)
+		if brow > 0 then
+			y = y - brow * step - 2
+		end
+		place(debuffs, drow, "TOPLEFT", "TOPRIGHT", 4, y)
+	else
+		local y = -30
+		place(buffs, brow, "TOPLEFT", "BOTTOMLEFT", 0, y)
+		if brow > 0 then
+			y = y - brow * step - 2
+		end
+		place(debuffs, drow, "TOPLEFT", "BOTTOMLEFT", 0, y)
+	end
+end
+
 local function update_frame_auras(data)
 	local profile = QUI.db and QUI.db.profile
 	if profile and profile.showUnitFrameAuras == false then
@@ -323,8 +385,11 @@ local function update_frame_auras(data)
 			update_party_aura_candidate(data)
 		end
 	end
-	set_aura_icons(data.buff_container, data.buff_icons, buffs, true)
-	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, false)
+	local profile = QUI.db and QUI.db.profile
+	local from_bottom = profile and profile.unitFrameAuraPosition == "TOP"
+	set_aura_icons(data.buff_container, data.buff_icons, buffs, from_bottom)
+	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, from_bottom)
+	position_unit_frame_auras(data, #buffs, #debuffs)
 end
 
 local UNIT_DEFS = {
