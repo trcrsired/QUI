@@ -247,7 +247,9 @@ if QUI.FrameConfig then
 		profile.chatFrameNarrowDefault = true
 	end
 
-	local function apply_chat_width(cfg)
+	local initializing = true
+	local login_apply = false
+	local function apply_chat_width(cfg, protect_blizzard)
 		local frame = _G.ChatFrame1
 		if not frame then
 			return
@@ -255,6 +257,16 @@ if QUI.FrameConfig then
 		local width = tonumber(cfg.width) or DEFAULT_CHAT_WIDTH
 		if width < 200 then
 			width = 200
+		end
+		if protect_blizzard then
+			local current_width = frame:GetWidth()
+			-- Blizzard's default chat frame width is 430. If the current width
+			-- is neither Blizzard's default nor our configured width, the user
+			-- resized it through Blizzard Edit Mode / the resize handle; keep it.
+			if current_width and math.abs(current_width - 430) >= 0.5 and math.abs(current_width - width) >= 0.5 then
+				cfg.width = math.floor(current_width + 0.5)
+				return
+			end
 		end
 		frame:SetSize(width, frame:GetHeight())
 	end
@@ -275,12 +287,14 @@ if QUI.FrameConfig then
 			return _G.ChatFrame1
 		end,
 		apply = function(cfg)
-			apply_chat_width(cfg)
+			apply_chat_width(cfg, initializing or login_apply)
 		end,
 	})
+	initializing = false
 
 	-- Blizzard restores the chat Edit Mode layout after addon loading; only
-	-- reapply the width, leaving the default position/anchor behavior intact.
+	-- reapply the width, leaving default/custom position and Edit Mode width
+	-- behavior intact.
 	local apply_event = CreateFrame("Frame")
 	apply_event:RegisterEvent("PLAYER_ENTERING_WORLD")
 	local applied = 0
@@ -290,8 +304,14 @@ if QUI.FrameConfig then
 			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
 		end
 		C_Timer.After(0, function()
-			if QUI.FrameConfig and QUI.FrameConfig.Apply then
-				QUI.FrameConfig:Apply("chatframe")
+			if not QUI.FrameConfig or not QUI.FrameConfig.Get then
+				return
+			end
+			local cfg = QUI.FrameConfig:Get("chatframe")
+			if cfg then
+				login_apply = true
+				apply_chat_width(cfg, true)
+				login_apply = false
 			end
 		end)
 	end)
