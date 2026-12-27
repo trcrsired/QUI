@@ -483,7 +483,7 @@ local function buildUnitFrameSettings()
 			unitFrameVertical = {
 				type = "toggle",
 				name = "Vertical Health Bars",
-				desc = "Display unit frame health bars vertically (square health bar with the resource bar on the right) instead of horizontally (health bar grows right with the resource bar below, matching raid frames and Blizzard/ElvUI defaults).",
+				desc = "Display unit frame health bars vertically (square health bar with the resource bar on the right) instead of horizontally (health bar grows right with the resource bar below).",
 				width = "full",
 				order = 2,
 				get = function()

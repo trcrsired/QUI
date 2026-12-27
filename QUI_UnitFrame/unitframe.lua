@@ -403,6 +403,14 @@ local function cofunc(def)
 		end
 	end
 
+	local function set_value_text(fontstring, value, maxvalue)
+		local fmt = layout.vertical and "%d\n%d" or "%d / %d"
+		local ok = pcall(fontstring.SetFormattedText, fontstring, fmt, value, maxvalue)
+		if not ok then
+			fontstring:SetText("")
+		end
+	end
+
 	local buff_container = CreateFrame("Frame", nil, frame)
 	buff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
 	buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
@@ -527,21 +535,10 @@ local function cofunc(def)
 	local class_colors = CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS
 	local tag = 0
 	local lastguid
-	-- 12.2 returns UnitHealth/UnitHealthPercent as secret Quantity-tagged values
-	-- even for the player. Quantity values are only accepted by quantity-aware
-	-- widget APIs (StatusBar:SetValue/SetMinMaxValues) and ColorCurve:Evaluate;
-	-- passing them to SetAlpha/SetStatusBarColor alpha is rejected for tainted
-	-- callers. Keep alpha static and use the statusbar fill and text instead.
-	local health_percent_curve
-	if C_CurveUtil and C_CurveUtil.CreateCurve and (UnitHealthPercent or UnitPowerPercent) then
-		health_percent_curve = CurveConstants and CurveConstants.ScaleTo100
-		if not health_percent_curve then
-			health_percent_curve = C_CurveUtil.CreateCurve()
-			health_percent_curve:SetType(Enum.LuaCurveType.Linear)
-			health_percent_curve:AddPoint(0, 0)
-			health_percent_curve:AddPoint(1, 100)
-		end
-	end
+	-- 12.2 returns UnitHealth/UnitHealthMax/UnitPower/UnitPowerMax as secret
+	-- Quantity-tagged values even for the player. Pass them only to
+	-- quantity-aware widget APIs (StatusBar values and FontString formatting),
+	-- never to Lua arithmetic, comparisons, SetAlpha or statusbar color alpha.
 	local UnitPowerMax = UnitPowerMax
 	local UnitPower = UnitPower
 	while true do
@@ -617,16 +614,8 @@ local function cofunc(def)
 				healthtext:SetText(_G.DEAD or "Dead")
 			elseif ghost == true then
 				healthtext:SetText(_G.GHOST or "Ghost")
-			elseif health_percent_curve and UnitHealthPercent then
-				local health_percent = UnitHealthPercent(unit, true, health_percent_curve)
-				local ok = pcall(healthtext.SetFormattedText, healthtext, "%.0f%%", health_percent)
-				if not ok then
-					healthtext:SetText("")
-				end
-			elseif not health_secret and healthmax > 0 then
-				healthtext:SetFormattedText("%.0f%%", 100 * health / healthmax)
 			else
-				healthtext:SetText("")
+				set_value_text(healthtext, health, healthmax)
 			end
 			healthtext:SetAlpha(1)
 			healthtext:Show()
@@ -649,21 +638,13 @@ local function cofunc(def)
 				if power_secret then
 					pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
 					pcall(resourcebar.SetValue, resourcebar, pw)
-					if health_percent_curve and UnitPowerPercent then
-						local power_percent = UnitPowerPercent(unit, nil, true, health_percent_curve)
-						local ok = pcall(resourcetext.SetFormattedText, resourcetext, "%.0f%%", power_percent)
-						if not ok then
-							resourcetext:SetText("")
-						end
-					else
-						resourcetext:SetText("")
-					end
+					set_value_text(resourcetext, pw, pmx)
 					resourcetext:Show()
 				else
 					resourcebar:SetMinMaxValues(0, pmx)
 					resourcebar:SetValue(pw)
 					if pmx > 0 then
-						resourcetext:SetFormattedText("%.0f%%", 100 * pw / pmx)
+						set_value_text(resourcetext, pw, pmx)
 						resourcetext:Show()
 					else
 						resourcetext:SetText("")
