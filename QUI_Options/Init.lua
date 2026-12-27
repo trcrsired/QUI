@@ -524,7 +524,7 @@ local function buildUnitFrameSettings()
 				name = "Show Percentage Instead of Value",
 				desc = "Display unit frame health and resource text as percentages instead of absolute current/maximum values.",
 				width = "full",
-				order = 3,
+				order = 0.3,
 				get = function()
 					local profile = QUI.db and QUI.db.profile
 					return profile and profile.unitFrameShowPercent == true
@@ -543,7 +543,7 @@ local function buildUnitFrameSettings()
 				name = "Show Full Number",
 				desc = "Display complete health and resource numbers instead of abbreviating them with k/m/b/t.",
 				width = "full",
-				order = 4,
+				order = 0.4,
 				get = function()
 					local profile = QUI.db and QUI.db.profile
 					return profile and profile.unitFrameShowFullNumber == true
@@ -650,10 +650,17 @@ local function buildOptionsTable()
 		end
 	end
 
-	categoryGroups.unitframe.args.unitframe_settings = buildUnitFrameSettings()
+	local unitSettings = buildUnitFrameSettings()
+	if unitSettings and unitSettings.args then
+		for key, option in pairs(unitSettings.args) do
+			categoryGroups.unitframe.args[key] = option
+		end
+	end
 	local raidSettings = buildRaidFrameSettings()
-	if raidSettings then
-		categoryGroups.raidframe.args.raidframe_settings = raidSettings
+	if raidSettings and raidSettings.args then
+		for key, option in pairs(raidSettings.args) do
+			categoryGroups.raidframe.args[key] = option
+		end
 	end
 
 	for key, group in pairs(categoryGroups) do
