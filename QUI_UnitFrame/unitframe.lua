@@ -385,8 +385,6 @@ local function cofunc(def)
 			resourcebar:SetRotatesTexture(true)
 			resourcebar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, 0)
 			resourcebar:SetSize(10, frame_height)
-			healthtext:ClearAllPoints()
-			healthtext:SetPoint("BOTTOM", statusbar, "TOP", 0, 0)
 		else
 			-- Blizzard/ElvUI default logic: horizontal health bar on top
 			-- growing right, resource bar horizontally below it.
@@ -398,14 +396,14 @@ local function cofunc(def)
 			statusbar:SetRotatesTexture(false)
 			statusbar:SetPoint("BOTTOMLEFT", resourcebar, "TOPLEFT", 0, 0)
 			statusbar:SetSize(frame_width, max(1, frame_height - resource_height))
-			healthtext:ClearAllPoints()
-			healthtext:SetPoint("CENTER", statusbar, "CENTER", 0, 0)
 		end
+		-- Keep health and resource values on their bars in both layouts.
+		healthtext:ClearAllPoints()
+		healthtext:SetPoint("CENTER", statusbar, "CENTER", 0, 0)
 	end
 
 	local function set_value_text(fontstring, value, maxvalue)
-		local fmt = layout.vertical and "%d\n%d" or "%d / %d"
-		local ok = pcall(fontstring.SetFormattedText, fontstring, fmt, value, maxvalue)
+		local ok = pcall(fontstring.SetFormattedText, fontstring, "%d / %d", value, maxvalue)
 		if not ok then
 			fontstring:SetText("")
 		end
