@@ -6,6 +6,28 @@ local floor = math.floor
 local max = math.max
 local FrameConfig = QUI.FrameConfig
 
+local abbreviate_data
+local function get_abbreviate_data()
+	if abbreviate_data or type(AbbreviateNumbers) ~= "function" then
+		return abbreviate_data
+	end
+	local breakpoints = {
+		{ breakpoint = 1e12, abbreviation = "t", significandDivisor = 1e11, fractionDivisor = 10, abbreviationIsGlobal = false },
+		{ breakpoint = 1e9, abbreviation = "b", significandDivisor = 1e8, fractionDivisor = 10, abbreviationIsGlobal = false },
+		{ breakpoint = 1e6, abbreviation = "m", significandDivisor = 1e5, fractionDivisor = 10, abbreviationIsGlobal = false },
+		{ breakpoint = 1e3, abbreviation = "k", significandDivisor = 1e2, fractionDivisor = 10, abbreviationIsGlobal = false },
+	}
+	if type(CreateAbbreviateConfig) == "function" then
+		local ok, config = pcall(CreateAbbreviateConfig, breakpoints)
+		if ok and config then
+			abbreviate_data = { config = config }
+			return abbreviate_data
+		end
+	end
+	abbreviate_data = { breakpoints = breakpoints }
+	return abbreviate_data
+end
+
 -- Completely hide Blizzard's own unit frames on 12.2. Their update code
 -- re-shows portraits/artwork/textures continuously, so region-only hiding
 -- does not stick. Move each frame under the hidden QUI.UIHider parent and
@@ -458,24 +480,6 @@ local function cofunc(def)
 		return string.format("%d", value)
 	end
 
-	local function normalize_abbreviated_text(text)
-		if type(text) ~= "string" then
-			return nil
-		end
-		local suffix = string.match(text, "([kKmMbBtT])%s*$")
-		if suffix then
-			local body = string.sub(text, 1, #text - #suffix)
-			body = string.gsub(body, "[,%s\194\160']", "")
-			return body .. string.lower(suffix)
-		end
-		local digits = string.gsub(text, "[^%d%-]", "")
-		local number = tonumber(digits)
-		if number then
-			return abbreviate_number(number)
-		end
-		return string.gsub(text, ",", "")
-	end
-
 	local function set_numeric_text(fontstring, value, is_secret)
 		if layout.show_full_number then
 			if not is_secret then
@@ -489,12 +493,12 @@ local function cofunc(def)
 			fontstring:SetText(abbreviate_number(value))
 			return
 		end
-		if AbbreviateLargeNumbers then
-			local ok, text = pcall(AbbreviateLargeNumbers, value)
+		local data = get_abbreviate_data()
+		if data then
+			local ok, text = pcall(AbbreviateNumbers, value, data)
 			if ok and type(text) == "string" then
-				local normalized = normalize_abbreviated_text(text)
-				if normalized then
-					fontstring:SetText(normalized)
+				local setok = pcall(fontstring.SetText, fontstring, text)
+				if setok then
 					return
 				end
 			end
