@@ -290,6 +290,93 @@ local UNIT_DEFS = {
 	{ unit = "boss5", id = "unitframe_boss5", label = "Boss Frame 5", order = 44, anchor = "RIGHT", x = -30, y = -90 },
 }
 
+local HEALER_RIGHT_FRAME_SHIFT = 60
+local HEALER_RIGHT_FRAME_IDS = {
+	unitframe_target = true,
+	unitframe_targettarget = true,
+	unitframe_focus = true,
+	unitframe_focustarget = true,
+}
+
+local function getPlayerSpecRole()
+	local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	if type(getSpec) ~= "function" then
+		return nil
+	end
+	local ok, spec = pcall(getSpec)
+	if not ok or spec == nil or issecret(spec) then
+		return nil
+	end
+	local getRole = GetSpecializationRole
+	if type(getRole) == "function" then
+		local okRole, role = pcall(getRole, spec)
+		if okRole and role ~= nil and not issecret(role) then
+			return role
+		end
+	end
+	local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	if type(getInfo) == "function" then
+		local okInfo, specID, name, description, icon, role = pcall(getInfo, spec)
+		if okInfo and role ~= nil and not issecret(role) then
+			return role
+		end
+	end
+	return nil
+end
+
+local function isHealerSpec()
+	return getPlayerSpecRole() == "HEALER"
+end
+
+local function getUnitFrameDefaultX(def)
+	local x = def.x or 0
+	if isHealerSpec() and HEALER_RIGHT_FRAME_IDS[def.id] then
+		return x + HEALER_RIGHT_FRAME_SHIFT
+	end
+	return x
+end
+
+local function updateHealerRightFrameDefaults()
+	local healer = isHealerSpec()
+	local entries = FrameConfig and FrameConfig.entries
+	local profile = QUI.db and QUI.db.profile
+	local frames = profile and profile.frames
+	local changed = {}
+	for _, def in ipairs(UNIT_DEFS) do
+		if HEALER_RIGHT_FRAME_IDS[def.id] then
+			local baseX = def.x or 0
+			local newX = healer and (baseX + HEALER_RIGHT_FRAME_SHIFT) or baseX
+			local entry = entries and entries[def.id]
+			if entry and entry.defaults then
+				entry.defaults.x = newX
+			end
+			local cfg = frames and frames[def.id]
+			if type(cfg) == "table" then
+				local anchor = cfg.anchor
+				local x = tonumber(cfg.x)
+				local y = tonumber(cfg.y)
+				local anchorOK = anchor == nil or anchor == def.anchor
+				local yOK = y == nil or floor(y + 0.5) == def.y
+				local oldDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX
+				local shiftedDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX + HEALER_RIGHT_FRAME_SHIFT
+				if oldDefault or shiftedDefault then
+					if floor((x or 0) + 0.5) ~= newX or anchor ~= def.anchor then
+						cfg.anchor = def.anchor
+						cfg.x = newX
+						cfg.y = def.y
+						changed[#changed + 1] = def.id
+					end
+				end
+			end
+		end
+	end
+	if FrameConfig and FrameConfig.Apply then
+		for i = 1, #changed do
+			FrameConfig:Apply(changed[i])
+		end
+	end
+end
+
 local function cofunc(def)
 	local unit = def.unit
 	local realframe = CreateFrame("Frame", nil, UIParent)
@@ -334,7 +421,7 @@ local function cofunc(def)
 		coroutine.resume(current, tag)
 	end
 	realframe:SetSize(120, 64)
-	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", def.x or 0, def.y or 0)
+	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", getUnitFrameDefaultX(def), def.y or 0)
 	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
 	statusbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
@@ -561,7 +648,7 @@ local function cofunc(def)
 			order = def.order,
 			defaults = {
 				anchor = def.anchor or "BOTTOM",
-				x = def.x or 0,
+				x = getUnitFrameDefaultX(def),
 				y = def.y or 0,
 				width = 120,
 				height = 64,
@@ -926,5 +1013,15 @@ function UnitFrame:OnInitialize()
 	self.frames = {}
 	for _, def in ipairs(UNIT_DEFS) do
 		coroutine.wrap(cofunc)(def)
+	end
+	updateHealerRightFrameDefaults()
+	if not self._healerLayoutWatcher then
+		local watcher = CreateFrame("Frame")
+		watcher:RegisterEvent("PLAYER_LOGIN")
+		watcher:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+		watcher:SetScript("OnEvent", function()
+			updateHealerRightFrameDefaults()
+		end)
+		self._healerLayoutWatcher = watcher
 	end
 end
