@@ -183,7 +183,7 @@ function QUI:OnInitialize()
 				frame:UnregisterAllEvents()
 				return
 			end
-			if IsInRaid and IsInRaid() then
+			if IsInGroup and IsInGroup() then
 				local loaded = LoadAddOn("QUI_RaidFrame")
 				if loaded and QUI.RaidFrame then
 					frame:UnregisterAllEvents()

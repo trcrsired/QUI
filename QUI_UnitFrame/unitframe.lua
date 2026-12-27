@@ -276,10 +276,10 @@ local UNIT_DEFS = {
 	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 260 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
 	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
-	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -420, y = 20 },
-	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = -290, y = 20 },
-	{ unit = "party3", id = "unitframe_party3", label = "Party Member 3", order = 12, anchor = "BOTTOM", x = -160, y = 20 },
-	{ unit = "party4", id = "unitframe_party4", label = "Party Member 4", order = 13, anchor = "BOTTOM", x = -30, y = 20 },
+	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -195, y = 66 },
+	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = -65, y = 66 },
+	{ unit = "party3", id = "unitframe_party3", label = "Party Member 3", order = 12, anchor = "BOTTOM", x = 65, y = 66 },
+	{ unit = "party4", id = "unitframe_party4", label = "Party Member 4", order = 13, anchor = "BOTTOM", x = 195, y = 66 },
 	{ unit = "partypet1", id = "unitframe_partypet1", label = "Party Pet 1", order = 20, anchor = "BOTTOM", x = -640, y = 300 },
 	{ unit = "partypet2", id = "unitframe_partypet2", label = "Party Pet 2", order = 21, anchor = "BOTTOM", x = -640, y = 210 },
 	{ unit = "partypet3", id = "unitframe_partypet3", label = "Party Pet 3", order = 22, anchor = "BOTTOM", x = -640, y = 120 },
@@ -370,6 +370,45 @@ local function updateHealerRightFrameDefaults()
 						cfg.y = def.y
 						changed[#changed + 1] = def.id
 					end
+				end
+			end
+		end
+	end
+	if FrameConfig and FrameConfig.Apply then
+		for i = 1, #changed do
+			FrameConfig:Apply(changed[i])
+		end
+	end
+end
+
+local OLD_PARTY_FRAME_DEFAULT_X = {
+	unitframe_party1 = -420,
+	unitframe_party2 = -290,
+	unitframe_party3 = -160,
+	unitframe_party4 = -30,
+}
+
+local function migratePartyFrameDefaultLayout()
+	local profile = QUI.db and QUI.db.profile
+	local frames = profile and profile.frames
+	if type(frames) ~= "table" then
+		return
+	end
+	local changed = {}
+	for _, def in ipairs(UNIT_DEFS) do
+		local oldX = OLD_PARTY_FRAME_DEFAULT_X[def.id]
+		if oldX then
+			local cfg = frames[def.id]
+			if type(cfg) == "table" then
+				local anchor = cfg.anchor or "BOTTOM"
+				local x = tonumber(cfg.x)
+				local y = tonumber(cfg.y)
+				if anchor == "BOTTOM" and x and floor(x + 0.5) == oldX
+					and (y == nil or floor(y + 0.5) == 20) then
+					cfg.anchor = "BOTTOM"
+					cfg.x = def.x
+					cfg.y = def.y
+					changed[#changed + 1] = def.id
 				end
 			end
 		end
@@ -1027,6 +1066,7 @@ function UnitFrame:OnInitialize()
 	for _, def in ipairs(UNIT_DEFS) do
 		coroutine.wrap(cofunc)(def)
 	end
+	migratePartyFrameDefaultLayout()
 	updateHealerRightFrameDefaults()
 	if not self._healerLayoutWatcher then
 		local watcher = CreateFrame("Frame")
