@@ -323,7 +323,7 @@ local function position_unit_frame_auras(data, buff_count, debuff_count)
 	local brow = aura_container_rows(buff_count)
 	local drow = aura_container_rows(debuff_count)
 	local realframe = data.realframe
-	local function place(container, rows, point, relativePoint, x, y)
+	local function place(container, rows, point, relativePoint, x, y, anchorFrame)
 		container:ClearAllPoints()
 		if rows <= 0 then
 			container:SetSize(1, 1)
@@ -331,7 +331,7 @@ local function position_unit_frame_auras(data, buff_count, debuff_count)
 			return
 		end
 		container:SetSize(width, rows * step)
-		container:SetPoint(point, realframe, relativePoint, x, y)
+		container:SetPoint(point, anchorFrame or realframe, relativePoint, x, y)
 		container:Show()
 	end
 	if pos == "TOP" then
@@ -356,12 +356,16 @@ local function position_unit_frame_auras(data, buff_count, debuff_count)
 		end
 		place(debuffs, drow, "TOPLEFT", "TOPRIGHT", 4, y)
 	else
-		local y = -30
-		place(buffs, brow, "TOPLEFT", "BOTTOMLEFT", 0, y)
+		-- Anchor below the name text instead of a fixed frame-bottom offset so
+		-- castbar/name movement (or old-client extra resource bars) cannot
+		-- overlap the aura rows on top of the name.
+		local anchorFrame = data.font or realframe
+		local y = -6
+		place(buffs, brow, "TOP", "BOTTOM", 0, y, anchorFrame)
 		if brow > 0 then
 			y = y - brow * step - 2
 		end
-		place(debuffs, drow, "TOPLEFT", "BOTTOMLEFT", 0, y)
+		place(debuffs, drow, "TOP", "BOTTOM", 0, y, anchorFrame)
 	end
 end
 
@@ -1028,6 +1032,7 @@ local function cofunc(def)
 		realframe = realframe,
 		buff_container = buff_container,
 		debuff_container = debuff_container,
+		font = font,
 		buff_icons = {},
 		debuff_icons = {},
 		apply_layout = apply_layout,
