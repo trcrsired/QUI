@@ -1338,11 +1338,10 @@ local function getPlayerSpecRole()
 	return nil
 end
 
-local function getDefaultRaidFrameLayout(unitWidth)
+local function getDefaultRaidFrameLayout()
 	if getPlayerSpecRole() == "HEALER" then
 		-- Centered between QUI's default Player Frame (-420) and Target Frame (420).
-		local width = tonumber(unitWidth) or 70
-		return "BOTTOMLEFT", -floor(width * 4 + 0.5), 140
+		return "BOTTOM", 0, 140
 	end
 	return "BOTTOMLEFT", 0, 370
 end
@@ -1355,23 +1354,23 @@ local function migrateRaidFrameDefaultLayout()
 		return false
 	end
 	local width = tonumber(cfg.width) or tonumber(profile and profile.width) or 70
-	local healerX = -floor(width * 4 + 0.5)
+	local legacyHealerX = -floor(width * 4 + 0.5)
 	local anchor = cfg.anchor
 	local x = tonumber(cfg.x)
 	local y = tonumber(cfg.y)
 	local oldDefault = (anchor == nil or anchor == "BOTTOMLEFT")
 		and (x == nil or floor(x + 0.5) == 0)
 		and (y == nil or floor(y + 0.5) == 370)
-	local healerDefault = (anchor == nil or anchor == "BOTTOMLEFT")
-		and (x == nil or floor(x + 0.5) == healerX)
-		and (y == nil or floor(y + 0.5) == 140)
-	local legacyHealerDefault = anchor == "BOTTOM"
+	local healerDefault = (anchor == nil or anchor == "BOTTOM")
 		and (x == nil or floor(x + 0.5) == 0)
+		and (y == nil or floor(y + 0.5) == 140)
+	local legacyHealerDefault = anchor == "BOTTOMLEFT"
+		and (x == nil or floor(x + 0.5) == legacyHealerX)
 		and (y == nil or floor(y + 0.5) == 140)
 	if not (oldDefault or healerDefault or legacyHealerDefault) then
 		return false
 	end
-	local newAnchor, newX, newY = getDefaultRaidFrameLayout(width)
+	local newAnchor, newX, newY = getDefaultRaidFrameLayout()
 	if anchor == newAnchor and x and y
 		and floor(x + 0.5) == floor(newX + 0.5)
 		and floor(y + 0.5) == floor(newY + 0.5) then
@@ -1384,9 +1383,8 @@ local function migrateRaidFrameDefaultLayout()
 end
 
 local function updateRaidFrameDefaultLayout()
+	local anchor, x, y = getDefaultRaidFrameLayout()
 	local entry = FrameConfig and FrameConfig.entries and FrameConfig.entries.raidframe
-	local defaultWidth = entry and entry.defaults and tonumber(entry.defaults.width) or 70
-	local anchor, x, y = getDefaultRaidFrameLayout(defaultWidth)
 	if entry and entry.defaults then
 		entry.defaults.anchor = anchor
 		entry.defaults.x = x
@@ -1527,12 +1525,15 @@ function CRaidFrame.Update()
 	local str = table_concat(tb)
 	CRaidFrame:ApplyLayout(cfg)
 	local anchor_string = cfg.anchor or "BOTTOMLEFT"
-	local anchor_point = anchor_string:find("RIGHT") and -width or width
+	local anchor_vertical = anchor_string:find("TOP") and "TOP" or "BOTTOM"
+	local anchor_horizontal = anchor_string:find("RIGHT") and "RIGHT" or "LEFT"
+	local child_anchor = anchor_vertical .. anchor_horizontal
+	local anchor_point = anchor_horizontal == "RIGHT" and -width or width
 	local show_solo = not profile.show_solo
 	for i=1,#crf_frame do
 		local ele = crf_frame[i]
 		ele:ClearAllPoints()
-		ele:SetPoint(anchor_string,(i-1)*anchor_point,0)
+		ele:SetPoint(child_anchor,(i-1)*anchor_point,0)
 		ele:SetAttribute("initialConfigFunction",str)
 		ele:SetAttribute("showSolo",show_solo)
 	end	
