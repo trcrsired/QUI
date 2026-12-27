@@ -395,14 +395,13 @@ end
 
 local function getUnitFrameDefaultX(def)
 	local x = def.x or 0
-	if isHealerSpec() and HEALER_RIGHT_FRAME_IDS[def.id] then
+	if HEALER_RIGHT_FRAME_IDS[def.id] then
 		return x + HEALER_RIGHT_FRAME_SHIFT
 	end
 	return x
 end
 
 local function updateHealerRightFrameDefaults()
-	local healer = isHealerSpec()
 	local entries = FrameConfig and FrameConfig.entries
 	local profile = QUI.db and QUI.db.profile
 	local frames = profile and profile.frames
@@ -410,7 +409,7 @@ local function updateHealerRightFrameDefaults()
 	for _, def in ipairs(UNIT_DEFS) do
 		if HEALER_RIGHT_FRAME_IDS[def.id] then
 			local baseX = def.x or 0
-			local newX = healer and (baseX + HEALER_RIGHT_FRAME_SHIFT) or baseX
+			local newX = baseX + HEALER_RIGHT_FRAME_SHIFT
 			local entry = entries and entries[def.id]
 			if entry and entry.defaults then
 				entry.defaults.x = newX
