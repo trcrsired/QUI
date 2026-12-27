@@ -327,6 +327,81 @@ if (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_CAME
 
 	style_system_bar()
 
+	-- WoW Forever/Camelot's default Edit Mode layout centers the micro menu
+	-- and anchors the bags beside it. Retail's default layout keeps the
+	-- micro menu and the bag/keyring bar together at the bottom-right of the
+	-- screen. Move default-positioned systems to the retail layout while
+	-- leaving any custom user Edit Mode placement alone.
+	local function apply_retail_system_bar_layout()
+		if not MicroButtonAndBagsBar then
+			return
+		end
+		local anchors = {}
+		if MicroMenuContainer then
+			anchors[#anchors + 1] = {
+				frame = MicroMenuContainer,
+				point = "BOTTOMRIGHT",
+				relativeTo = "MicroButtonAndBagsBar",
+				relativePoint = "BOTTOMRIGHT",
+				offsetX = 0,
+				offsetY = 0,
+			}
+		end
+		if BagsBar then
+			anchors[#anchors + 1] = {
+				frame = BagsBar,
+				point = "TOPRIGHT",
+				relativeTo = "MicroButtonAndBagsBar",
+				relativePoint = "TOPRIGHT",
+				offsetX = 0,
+				offsetY = 10,
+			}
+		end
+		for _, anchor in ipairs(anchors) do
+			local frame = anchor.frame
+			local systemInfo = frame.systemInfo
+			local current = systemInfo and systemInfo.anchorInfo
+			if current and systemInfo.isInDefaultPosition then
+				if current.point ~= anchor.point
+					or current.relativeTo ~= anchor.relativeTo
+					or current.relativePoint ~= anchor.relativePoint
+					or current.offsetX ~= anchor.offsetX
+					or current.offsetY ~= anchor.offsetY
+				then
+					current.point = anchor.point
+					current.relativeTo = anchor.relativeTo
+					current.relativePoint = anchor.relativePoint
+					current.offsetX = anchor.offsetX
+					current.offsetY = anchor.offsetY
+					systemInfo.anchorInfo2 = nil
+					local applied = false
+					if type(frame.ApplySystemAnchor) == "function" then
+						applied = pcall(frame.ApplySystemAnchor, frame)
+					end
+					if not applied then
+						frame:ClearAllPoints()
+						frame:SetPoint(anchor.point, anchor.relativeTo, anchor.relativePoint, anchor.offsetX, anchor.offsetY)
+					end
+				end
+			end
+		end
+	end
+
+	if EditModeSystemMixin and hooksecurefunc then
+		hooksecurefunc(EditModeSystemMixin, "UpdateSystem", function(systemFrame)
+			if systemFrame == MicroMenuContainer or systemFrame == BagsBar then
+				apply_retail_system_bar_layout()
+			end
+		end)
+	end
+	apply_retail_system_bar_layout()
+	local layoutFrame = CreateFrame("Frame")
+	layoutFrame:RegisterEvent("PLAYER_LOGIN")
+	layoutFrame:SetScript("OnEvent", function(self)
+		self:UnregisterEvent("PLAYER_LOGIN")
+		apply_retail_system_bar_layout()
+	end)
+
 	if hooksecurefunc then
 		if MicroMenu and type(MicroMenu.RefreshButtons) == "function" then
 			hooksecurefunc(MicroMenu, "RefreshButtons", function()

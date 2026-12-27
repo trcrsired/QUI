@@ -1,22 +1,51 @@
 local QUI = LibStub("AceAddon-3.0"):GetAddon("QUI")
-local function on_enter()
-	MainMenuBarBackpackButton.icon:SetAlpha(1)
-	MainMenuBarBackpackButton.Count:SetAlpha(1)
-	for i=0,3 do
-		local slot = _G["CharacterBag"..i.."Slot"]
-		slot.icon:SetAlpha(1)
-		slot.IconBorder:SetAlpha(1)
-	end
-end
 
-local function on_leave()
-	MainMenuBarBackpackButton.icon:SetAlpha(0)
-	MainMenuBarBackpackButton.Count:SetAlpha(0)
-	for i=0,3 do
-		local slot = _G["CharacterBag"..i.."Slot"]
-		slot.icon:SetAlpha(0)
-		slot.IconBorder:SetAlpha(0)
+-- Modern system bar (12.2 mainline and WoW Forever/Camelot): the bag and
+-- keyring buttons live inside Blizzard's BagsBar and are laid out/anchored by
+-- MainMenuBarBagManager and BagsBar:Layout. QUI_Microbar skins them in place;
+-- reparenting or hiding their icons here breaks their BagsBar positioning.
+local modern_bags = (BagsBar and MainMenuBarBagManager) and true or false
+
+if not modern_bags then
+	local function on_enter()
+		MainMenuBarBackpackButton.icon:SetAlpha(1)
+		MainMenuBarBackpackButton.Count:SetAlpha(1)
+		for i=0,3 do
+			local slot = _G["CharacterBag"..i.."Slot"]
+			slot.icon:SetAlpha(1)
+			slot.IconBorder:SetAlpha(1)
+		end
 	end
+
+	local function on_leave()
+		MainMenuBarBackpackButton.icon:SetAlpha(0)
+		MainMenuBarBackpackButton.Count:SetAlpha(0)
+		for i=0,3 do
+			local slot = _G["CharacterBag"..i.."Slot"]
+			slot.icon:SetAlpha(0)
+			slot.IconBorder:SetAlpha(0)
+		end
+	end
+
+	local function skinbutton(button)
+		QUI.TextureIcons(button)
+		button:SetParent(UIParent)
+		button:HookScript("OnEnter",on_enter)
+		button:HookScript("OnLeave",on_leave)
+	end
+
+	if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
+		MainMenuBarBackpackButton:ClearAllPoints()
+		MainMenuBarBackpackButton:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",0,0)
+	end
+
+	skinbutton(MainMenuBarBackpackButton)
+
+	for i=0,3 do
+		skinbutton(_G["CharacterBag"..i.."Slot"])
+	end
+
+	on_leave()
 end
 
 local function set_bag_background(texture)
@@ -39,26 +68,6 @@ local function skinbag(name)
 	set_bag_background(_G[name.."BackgroundMiddle2"])
 	set_bag_background(_G[name.."BackgroundBottom"])
 end
-
-local function skinbutton(button)
-	QUI.TextureIcons(button)
-	button:SetParent(UIParent)
-	button:HookScript("OnEnter",on_enter)
-	button:HookScript("OnLeave",on_leave)
-end
-
-if WOW_PROJECT_ID ~= WOW_PROJECT_MAINLINE and WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then
-	MainMenuBarBackpackButton:ClearAllPoints()
-	MainMenuBarBackpackButton:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",0,0)
-end
-
-skinbutton(MainMenuBarBackpackButton)
-
-for i=0,3 do
-	skinbutton(_G["CharacterBag"..i.."Slot"])
-end
-
-on_leave()
 
 for i=1,13 do
 	skinbag("ContainerFrame"..i)
