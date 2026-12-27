@@ -393,11 +393,11 @@ local function update_frame_auras(data)
 end
 
 local UNIT_DEFS = {
-	{ unit = "player", id = "unitframe_player", label = "Player Frame", order = 1, anchor = "BOTTOM", x = -420, y = 140 },
-	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 140 },
-	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 290, y = 140 },
-	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 260 },
-	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 260 },
+	{ unit = "player", id = "unitframe_player", label = "Player Frame", order = 1, anchor = "BOTTOM", x = -420, y = 200 },
+	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 200 },
+	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 420, y = 148, width = 90, height = 48 },
+	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 320 },
+	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 320 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
 	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
 	{ unit = "player", id = "unitframe_partyplayer", label = "Party Frame (Player)", order = 9, anchor = "BOTTOM", x = -260, y = 200, partyOnly = true },
@@ -466,34 +466,71 @@ local function getUnitFrameDefaultX(def)
 	return x
 end
 
+local OLD_UNIT_FRAME_DEFAULT_POSITIONS = {
+	unitframe_player = { { x = -420, y = 140 } },
+	unitframe_target = { { x = 420, y = 140 }, { x = 480, y = 140 }, { x = 520, y = 140 } },
+	unitframe_targettarget = { { x = 290, y = 140 }, { x = 350, y = 140 }, { x = 390, y = 140 } },
+	unitframe_focus = { { x = 420, y = 260 }, { x = 480, y = 260 }, { x = 520, y = 260 } },
+	unitframe_focustarget = { { x = 290, y = 260 }, { x = 350, y = 260 }, { x = 390, y = 260 } },
+}
+
 local function updateHealerRightFrameDefaults()
 	local entries = FrameConfig and FrameConfig.entries
 	local profile = QUI.db and QUI.db.profile
 	local frames = profile and profile.frames
 	local changed = {}
 	for _, def in ipairs(UNIT_DEFS) do
-		if HEALER_RIGHT_FRAME_IDS[def.id] then
-			local baseX = def.x or 0
-			local newX = baseX + HEALER_RIGHT_FRAME_SHIFT
-			local entry = entries and entries[def.id]
-			if entry and entry.defaults then
+		local newX = getUnitFrameDefaultX(def)
+		local newY = def.y or 0
+		local newW = def.width or 120
+		local newH = def.height or 64
+		local entry = entries and entries[def.id]
+		if entry and entry.defaults then
+			if HEALER_RIGHT_FRAME_IDS[def.id] then
 				entry.defaults.x = newX
 			end
+			entry.defaults.y = newY
+			entry.defaults.width = newW
+			entry.defaults.height = newH
+		end
+		local oldPositions = OLD_UNIT_FRAME_DEFAULT_POSITIONS[def.id]
+		local special = HEALER_RIGHT_FRAME_IDS[def.id] or oldPositions
+		if special then
 			local cfg = frames and frames[def.id]
 			if type(cfg) == "table" then
 				local anchor = cfg.anchor
 				local x = tonumber(cfg.x)
 				local y = tonumber(cfg.y)
 				local anchorOK = anchor == nil or anchor == def.anchor
-				local yOK = y == nil or floor(y + 0.5) == def.y
-				local oldDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX
-				local legacyShiftedDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX + LEGACY_HEALER_RIGHT_FRAME_SHIFT
-				local shiftedDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX + HEALER_RIGHT_FRAME_SHIFT
-				if oldDefault or legacyShiftedDefault or shiftedDefault then
-					if floor((x or 0) + 0.5) ~= newX or anchor ~= def.anchor then
+				local matched = false
+				if oldPositions and anchorOK and x and y then
+					local ix = floor(x + 0.5)
+					local iy = floor(y + 0.5)
+					for j = 1, #oldPositions do
+						local old = oldPositions[j]
+						if ix == old.x and iy == old.y then
+							matched = true
+							break
+						end
+					end
+				end
+				local targettargetResize = def.id == "unitframe_targettarget"
+				local sizeMatched = targettargetResize and tonumber(cfg.width) == 120 and tonumber(cfg.height) == 64
+				if matched or sizeMatched then
+					local newCfgX = matched and newX or x
+					local newCfgY = matched and newY or y
+					local newCfgW = tonumber(cfg.width)
+					local newCfgH = tonumber(cfg.height)
+					if targettargetResize then
+						newCfgW = (newCfgW == 120) and newW or newCfgW
+						newCfgH = (newCfgH == 64) and newH or newCfgH
+					end
+					if newCfgX ~= x or newCfgY ~= y or newCfgW ~= tonumber(cfg.width) or newCfgH ~= tonumber(cfg.height) then
 						cfg.anchor = def.anchor
-						cfg.x = newX
-						cfg.y = def.y
+						cfg.x = newCfgX
+						cfg.y = newCfgY
+						if newCfgW then cfg.width = newCfgW end
+						if newCfgH then cfg.height = newCfgH end
 						changed[#changed + 1] = def.id
 					end
 				end
@@ -506,180 +543,6 @@ local function updateHealerRightFrameDefaults()
 		end
 	end
 end
-
-local AURA_OVERLAY_SIZE = 18
-local aura_container_available
-local aura_container_probe
-
-local function party_aura_containers_supported()
-	if aura_container_available ~= nil then
-		return aura_container_available
-	end
-	if InCombatLockdown() then
-		return nil
-	end
-	local ok, frame = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
-	if ok and frame and type(frame.AddAuraGroup) == "function" then
-		aura_container_available = true
-		aura_container_probe = frame
-		pcall(frame.SetEnabled, frame, false)
-		pcall(frame.Hide, frame)
-		return true
-	end
-	aura_container_available = false
-	return false
-end
-
-local function style_party_aura_button(button)
-	button:SetSize(AURA_OVERLAY_SIZE, AURA_OVERLAY_SIZE)
-	local icon = button:CreateTexture(nil, "ARTWORK")
-	icon:SetAllPoints(button)
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	pcall(button.SetIcon, button, icon)
-	local cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-	cooldown:SetAllPoints(icon)
-	cooldown:SetHideCountdownNumbers(true)
-	pcall(cooldown.SetDrawEdge, cooldown, false)
-	pcall(cooldown.SetDrawBling, cooldown, false)
-	pcall(button.SetDurationCooldown, button, cooldown)
-	local count = cooldown:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-	count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
-	pcall(button.SetApplicationCount, button, count)
-	pcall(button.SetHideTooltipInCombat, button, false)
-end
-
-local function apply_party_container_flow(container, flow_anchor, vertical, hdir, vdir, max_line)
-	if container.SetFlowLayoutAnchorPoint then
-		pcall(container.SetFlowLayoutAnchorPoint, container, flow_anchor)
-	end
-	local anchor_util = _G.AnchorUtil
-	if anchor_util then
-		local dirs = anchor_util.FlowDirection
-		local axes = anchor_util.FlowLayoutAxis
-		if container.SetFlowLayoutAxis and axes then
-			local axis = vertical and axes.Vertical or axes.Horizontal
-			if axis ~= nil then
-				pcall(container.SetFlowLayoutAxis, container, axis)
-			end
-		end
-		if container.SetFlowLayoutGrowthDirection and dirs then
-			local h = hdir == "LEFT" and dirs.Left or dirs.Right
-			local v = vdir == "UP" and dirs.Up or dirs.Down
-			if h ~= nil and v ~= nil then
-				pcall(container.SetFlowLayoutGrowthDirection, container, h, v)
-			end
-		end
-	end
-	if container.SetFlowLayoutPadding then
-		pcall(container.SetFlowLayoutPadding, container, 0, 0, 0, 0)
-	end
-	if container.SetFlowLayoutMaximumLineSize and max_line then
-		pcall(container.SetFlowLayoutMaximumLineSize, container, max_line)
-	end
-end
-
-local function create_party_aura_container(parent, anchor_frame, unit, group, filter, candidate, anchor_point, flow_anchor, vertical, hdir, vdir, max_count, width)
-	local layout = {
-		elementWidth = AURA_OVERLAY_SIZE,
-		elementHeight = AURA_OVERLAY_SIZE,
-		elementSpacing = 1,
-		lineSpacing = 1,
-		groupSpacing = 0,
-		groupLineSpacing = 0,
-		layoutIndex = 1,
-	}
-	local options = {
-		maxFrameCount = max_count,
-		initializeFrame = function(button)
-			local ok = pcall(style_party_aura_button, button)
-			if not ok then
-				pcall(button.SetSize, button, AURA_OVERLAY_SIZE, AURA_OVERLAY_SIZE)
-			end
-		end,
-		layout = layout,
-	}
-	if candidate then
-		options.candidateFilters = candidate
-	end
-	local ok, container = pcall(function()
-		local c = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
-		if not c or type(c.AddAuraGroup) ~= "function" then
-			error("AuraContainer unsupported")
-		end
-		c:SetFrameLevel(parent:GetFrameLevel() + 2)
-		pcall(c.SetEditModePreviewEnabled, c, false)
-		c:SetUnit(unit)
-		apply_party_container_flow(c, flow_anchor, vertical, hdir, vdir, width)
-		c:AddAuraGroup(group, filter, options)
-		c:SetAuraGroupMaxFrameCount(group, max_count)
-		c:SetEnabled(true)
-		c:ClearAllPoints()
-		c:SetPoint(anchor_point, anchor_frame, anchor_point, anchor_point == "TOPLEFT" and 2 or 2, anchor_point == "TOPLEFT" and -2 or 2)
-		c:SetSize(width, AURA_OVERLAY_SIZE)
-		c:Show()
-		return c
-	end)
-	if not ok or not container then
-		if container then
-			pcall(container.SetEnabled, container, false)
-			pcall(container.Hide, container)
-		end
-		return nil
-	end
-	return container
-end
-
-local function get_party_buff_candidate()
-	local raid = QUI.db and QUI.db.profile and QUI.db.profile.raidframe
-	if raid and raid.disable_healer_hot_filter then
-		return nil, true
-	end
-	local raidFrame = QUI.RaidFrame
-	local getSpellIds = raidFrame and raidFrame.GetSpellIds
-	if type(getSpellIds) ~= "function" then
-		return nil, false
-	end
-	local ok, spellIds = pcall(getSpellIds)
-	if ok and type(spellIds) == "table" then
-		return { includeSpellIDs = spellIds }, true
-	end
-	return nil, false
-end
-
-setup_party_aura_overlay = function(data)
-	if data.party_aura then
-		return data.party_aura.ready
-	end
-	local supported = party_aura_containers_supported()
-	if supported ~= true then
-		if supported == false then
-			data.party_aura = { ready = false }
-		end
-		return false
-	end
-	local candidate, hasCandidate = get_party_buff_candidate()
-	local width = 114
-	local buff = create_party_aura_container(data.frame, data.realframe, data.unit, "buffs", "HELPFUL|PLAYER", candidate,
-		"TOPLEFT", "TOPLEFT", false, "RIGHT", "DOWN", 5, width)
-	local state = { ready = buff ~= nil, buff = buff, has_candidate = hasCandidate }
-	data.party_aura = state
-	return state.ready
-end
-
-update_party_aura_candidate = function(data)
-	local state = data.party_aura
-	if not state or not state.ready or state.has_candidate or state.no_candidate then
-		return
-	end
-	local candidate, hasCandidate = get_party_buff_candidate()
-	if hasCandidate then
-		state.has_candidate = true
-		if candidate and state.buff and state.buff.SetAuraGroupCandidateFilters then
-			pcall(state.buff.SetAuraGroupCandidateFilters, state.buff, "buffs", candidate)
-		end
-	end
-end
-
 local OLD_PARTY_FRAME_DEFAULT_POSITIONS = {
 	unitframe_party1 = { { x = -420, y = 20 }, { x = -195, y = 66 } },
 	unitframe_party2 = { { x = -290, y = 20 }, { x = -65, y = 66 } },
@@ -777,7 +640,9 @@ local function cofunc(def)
 			update_unit(tag)
 		end
 	end
-	realframe:SetSize(120, 64)
+	local default_width = def.width or 120
+	local default_height = def.height or 64
+	realframe:SetSize(default_width, default_height)
 	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", getUnitFrameDefaultX(def), def.y or 0)
 	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
@@ -998,7 +863,7 @@ local function cofunc(def)
 	if def.partyOnly then
 		setup_party_aura_overlay(data)
 	end
-	apply_layout(120, 64)
+	apply_layout(default_width, default_height)
 
 	if FrameConfig then
 		FrameConfig:Register({
@@ -1010,19 +875,19 @@ local function cofunc(def)
 				anchor = def.anchor or "BOTTOM",
 				x = getUnitFrameDefaultX(def),
 				y = def.y or 0,
-				width = 120,
-				height = 64,
+				width = default_width,
+				height = default_height,
 				scale = 1,
 			},
 			fields = {
 				{ key = "width", name = "Width", type = "range", min = 30, max = 400, step = 1, bigStep = 5 },
-				{ key = "height", name = "Height", type = "range", min = 40, max = 600, step = 1, bigStep = 10 },
+				{ key = "height", name = "Height", type = "range", min = 30, max = 600, step = 1, bigStep = 10 },
 				{ key = "scale", name = "Scale", type = "range", min = 0.4, max = 2.0, step = 0.05, bigStep = 0.1 },
 			},
 			getFrame = function() return realframe end,
 			apply = function(cfg)
-				local width = max(30, tonumber(cfg.width) or 120)
-				local height = max(30, tonumber(cfg.height) or 64)
+				local width = max(30, tonumber(cfg.width) or default_width)
+				local height = max(30, tonumber(cfg.height) or default_height)
 				local anchor = cfg.anchor or "BOTTOM"
 				local x = tonumber(cfg.x) or 0
 				local y = tonumber(cfg.y) or 0
