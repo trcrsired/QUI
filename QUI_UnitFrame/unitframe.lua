@@ -104,7 +104,7 @@ local function cofunc(unit,left,...)
 			coroutine.resume(current,tag,event,u,...)
 		end
 	end
-	realframe:SetSize(90,200)
+	realframe:SetSize(74,64)
 	if left then
 		realframe:SetPoint("BOTTOMLEFT",UIParent,"BOTTOM",-420,140)
 	else
@@ -113,18 +113,12 @@ local function cofunc(unit,left,...)
 --	frame:SetPoint(400,400)
 	local statusbar = CreateFrame("StatusBar",nil,frame)
 	statusbar:SetFrameStrata("BACKGROUND")
-	statusbar:SetWidth(80)
+	statusbar:SetWidth(64)
 	statusbar:SetPoint("BOTTOMLEFT",frame,"BOTTOMLEFT",0,0)
 	statusbar:SetPoint("TOPLEFT",frame,"TOPLEFT",0,0)
 	statusbar:SetOrientation("VERTICAL")
 	statusbar:SetStatusBarTexture([[Interface\BUTTONS\WHITE8X8]])
 	statusbar:SetStatusBarColor(0,1,0)
-	local playermodel = CreateFrame("PlayerModel",nil,statusbar)
-	playermodel:SetAllPoints(statusbar)
-	playermodel:SetFacing(0.5)
-	playermodel:SetCamDistanceScale(0.6)
-	playermodel:SetPosition(0,0,-.19)
-	playermodel:SetFrameStrata("LOW")
 	local resourcebar = CreateFrame("StatusBar",nil,frame)
 	resourcebar:SetFrameLevel(frame:GetFrameLevel())
 	resourcebar:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",0,0)
@@ -168,8 +162,8 @@ local function cofunc(unit,left,...)
 				anchor = "BOTTOM",
 				x = left and -420 or 420,
 				y = 140,
-				width = 90,
-				height = 200,
+				width = 74,
+				height = 64,
 				scale = 1,
 			},
 			fields = {
@@ -179,13 +173,13 @@ local function cofunc(unit,left,...)
 			},
 			getFrame = function() return realframe end,
 			apply = function(cfg)
-				local width = max(30, tonumber(cfg.width) or 90)
-				local height = max(40, tonumber(cfg.height) or 200)
+				local width = max(30, tonumber(cfg.width) or 74)
+				local height = max(30, tonumber(cfg.height) or 64)
 				realframe:ClearAllPoints()
 				realframe:SetPoint(cfg.anchor or "BOTTOM", UIParent, cfg.anchor or "BOTTOM", floor((cfg.x or 0) + 0.5), floor((cfg.y or 0) + 0.5))
 				realframe:SetSize(width, height)
 				realframe:SetScale(tonumber(cfg.scale) or 1)
-				statusbar:SetWidth(max(8, width * 80 / 90))
+				statusbar:SetWidth(max(8, width - 10))
 			end,
 		})
 	end
@@ -254,10 +248,6 @@ local function cofunc(unit,left,...)
 			break
 		end
 		frame:Show()
-		if (tag < 2 or tag == 3) or guid~=lastguid then
-			playermodel:SetUnit(unit)
-			playermodel:SetAnimation(0)
-		end
 		lastguid = guid
 		if tag < 2 or tag == 3 then
 			local name,server = UnitName(unit)
@@ -278,8 +268,6 @@ local function cofunc(unit,left,...)
 			if health_percent_curve and UnitHealthPercent then
 				local health_percent = UnitHealthPercent(unit, true, health_percent_curve)
 
-				playermodel:Show()
-				playermodel:SetAlpha(1)
 				healthtext:SetAlpha(1)
 
 				local _,class = UnitClass(unit)
@@ -297,11 +285,9 @@ local function cofunc(unit,left,...)
 			else
 				local health_secret = issecret(healthmax) or issecret(health)
 				if not health_secret and healthmax==health then
-					playermodel:Show()
 					statusbar:SetStatusBarColor(0,0,0,0)
 					healthtext:SetText(healthmax)
 				else
-					playermodel:Hide()
 					if health_secret then
 						healthtext:SetText("")
 					else
