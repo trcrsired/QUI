@@ -138,7 +138,7 @@ local function cogameinfo()
 				if GetAverageItemLevel then
 					GameTooltip:AddLine(string_format("%g/%g/%g",GetAverageItemLevel()),0.5, 0.5, 0.8,true)
 				end
-				GameTooltip:AddDoubleLine(string_format("%g↓",netdown),string_format("%g↑",netup),0.5,0.5,0.8,  0.5, 0.5, 0.8,true)
+				GameTooltip:AddDoubleLine(string_format("%gD",netdown),string_format("%gU",netup),0.5,0.5,0.8,  0.5, 0.5, 0.8,true)
 				local homeip,worldip = GetNetIpTypes()
 				GameTooltip:AddDoubleLine(HOME..(homeip==1 and ":IPv4" or ":IPv6"),netlagHome,0.5,0.5,0.8,0.5,0.5,0.8,true)
 				GameTooltip:AddDoubleLine(WORLD..(worldip==1 and ":IPv4" or ":IPv6"),netlagWorld,0.5,0.5,0.8, 0.5, 0.5, 0.8,true)
