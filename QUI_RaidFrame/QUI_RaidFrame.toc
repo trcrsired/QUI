@@ -1,8 +1,9 @@
-## Interface: 120107, 120200, 16001, 16002
+﻿## Interface: 120107, 120200, 16001, 16002
 ## Author: cqwrteur
 ## Title: QUI Raid Frame
 
 ## Dependencies: QUI
+## LoadOnDemand: 1
 
 raidframe_init.lua
 raidframe.lua

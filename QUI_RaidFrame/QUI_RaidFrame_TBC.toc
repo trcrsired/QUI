@@ -1,8 +1,9 @@
-## Interface: 20504
+﻿## Interface: 20504
 ## Author: cqwrteur
 ## Title: QUI Raid Frame
 
 ## Dependencies: QUI
+## LoadOnDemand: 1
 
 raidframe_init.lua
 raidframe.lua

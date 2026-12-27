@@ -88,6 +88,16 @@ function QUI:OnInitialize()
 	else
 		QUI.ADDON_LOADED = nil
 	end
+	if self.db.profile.enableRaidFrame == true then
+		local loader = CreateFrame("Frame")
+		loader:RegisterEvent("PLAYER_LOGIN")
+		loader:SetScript("OnEvent", function(frame)
+			frame:UnregisterEvent("PLAYER_LOGIN")
+			if QUI.db and QUI.db.profile and QUI.db.profile.enableRaidFrame == true and not QUI.RaidFrame then
+				LoadAddOn("QUI_RaidFrame")
+			end
+		end)
+	end
 	QUI.OnInitialize = nil
 end
 

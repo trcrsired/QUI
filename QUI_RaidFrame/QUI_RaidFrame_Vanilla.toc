@@ -1,8 +1,9 @@
-## Interface: 11404
+﻿## Interface: 11404
 ## Author: cqwrteur
 ## Title: QUI Raid Frame
 
 ## Dependencies: QUI
+## LoadOnDemand: 1
 
 raidframe_init.lua
 raidframe.lua

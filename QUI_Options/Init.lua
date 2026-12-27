@@ -164,8 +164,35 @@ local function lsmValues(kind, fallback)
 end
 
 local function buildRaidFrameSettings()
+	local args = {}
+	local order = 1
+	local function add(key, option)
+		option.order = order
+		order = order + 1
+		args[key] = option
+	end
+	local profile = QUI.db and QUI.db.profile
+	add("enableRaidFrame", {
+		type = "toggle",
+		name = "Enable QUI Raid / Party Frames",
+		desc = "Load and show QUI's raid/party frames. Disabled by default so Blizzard's compact raid frames remain untouched. Reload the UI after changing this option.",
+		width = "full",
+		get = function()
+			return profile and profile.enableRaidFrame == true
+		end,
+		set = function(_, value)
+			if profile then
+				profile.enableRaidFrame = value and true or nil
+			end
+		end,
+	})
 	if not getRaidProfile() then
-		return nil
+		return {
+			type = "group",
+			name = "Raid Frame Settings",
+			order = 2,
+			args = args,
+		}
 	end
 	local function get(key)
 		local raid = getRaidProfile()
@@ -217,14 +244,6 @@ local function buildRaidFrameSettings()
 			get = getter,
 			set = setter,
 		}
-	end
-
-	local args = {}
-	local order = 1
-	local function add(key, option)
-		option.order = order
-		order = order + 1
-		args[key] = option
 	end
 
 	add("layoutHeader", {
