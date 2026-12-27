@@ -366,6 +366,7 @@ local function cofunc(def)
 		end
 		local profile = QUI.db and QUI.db.profile
 		local vertical = profile and profile.unitFrameVertical == true
+		layout.show_percent = profile and profile.unitFrameShowPercent == true
 		local frame_width, frame_height = layout.width, layout.height
 		local resource_height = math.min(10, math.max(4, floor(frame_height * 0.25)))
 		layout.vertical = vertical
@@ -402,9 +403,38 @@ local function cofunc(def)
 		healthtext:SetPoint("CENTER", statusbar, "CENTER", 0, 0)
 	end
 
-	local function set_value_text(fontstring, value, maxvalue)
-		local ok = pcall(fontstring.SetFormattedText, fontstring, "%d / %d", value, maxvalue)
+	local percent_curve
+	if C_CurveUtil and C_CurveUtil.CreateCurve and (UnitHealthPercent or UnitPowerPercent) then
+		percent_curve = CurveConstants and CurveConstants.ScaleTo100
+		if not percent_curve then
+			percent_curve = C_CurveUtil.CreateCurve()
+			percent_curve:SetType(Enum.LuaCurveType.Linear)
+			percent_curve:AddPoint(0, 0)
+			percent_curve:AddPoint(1, 100)
+		end
+	end
+
+	local function set_formatted(fontstring, fmt, ...)
+		local ok = pcall(fontstring.SetFormattedText, fontstring, fmt, ...)
 		if not ok then
+			fontstring:SetText("")
+		end
+	end
+
+	local function set_value_text(fontstring, unit, value, maxvalue, is_secret, is_health)
+		if not layout.show_percent then
+			set_formatted(fontstring, "%d / %d", value, maxvalue)
+			return
+		end
+		if is_health and percent_curve and UnitHealthPercent then
+			local percent = UnitHealthPercent(unit, true, percent_curve)
+			set_formatted(fontstring, "%.0f", percent)
+		elseif not is_health and percent_curve and UnitPowerPercent then
+			local percent = UnitPowerPercent(unit, nil, true, percent_curve)
+			set_formatted(fontstring, "%.0f", percent)
+		elseif not is_secret and maxvalue > 0 then
+			set_formatted(fontstring, "%.0f", 100 * value / maxvalue)
+		else
 			fontstring:SetText("")
 		end
 	end
@@ -613,7 +643,7 @@ local function cofunc(def)
 			elseif ghost == true then
 				healthtext:SetText(_G.GHOST or "Ghost")
 			else
-				set_value_text(healthtext, health, healthmax)
+				set_value_text(healthtext, unit, health, healthmax, health_secret, true)
 			end
 			healthtext:SetAlpha(1)
 			healthtext:Show()
@@ -636,13 +666,13 @@ local function cofunc(def)
 				if power_secret then
 					pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
 					pcall(resourcebar.SetValue, resourcebar, pw)
-					set_value_text(resourcetext, pw, pmx)
+					set_value_text(resourcetext, unit, pw, pmx, power_secret, false)
 					resourcetext:Show()
 				else
 					resourcebar:SetMinMaxValues(0, pmx)
 					resourcebar:SetValue(pw)
 					if pmx > 0 then
-						set_value_text(resourcetext, pw, pmx)
+						set_value_text(resourcetext, unit, pw, pmx, power_secret, false)
 						resourcetext:Show()
 					else
 						resourcetext:SetText("")

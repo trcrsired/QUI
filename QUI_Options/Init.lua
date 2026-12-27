@@ -499,6 +499,25 @@ local function buildUnitFrameSettings()
 					end
 				end,
 			},
+			unitFrameShowPercent = {
+				type = "toggle",
+				name = "Show Percentage Instead of Value",
+				desc = "Display unit frame health and resource text as percentages instead of absolute current/maximum values.",
+				width = "full",
+				order = 3,
+				get = function()
+					local profile = QUI.db and QUI.db.profile
+					return profile and profile.unitFrameShowPercent == true
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.unitFrameShowPercent = value and true or nil
+					end
+					if QUI.UnitFrame and QUI.UnitFrame.RefreshLayout then
+						QUI.UnitFrame:RefreshLayout()
+					end
+				end,
+			},
 		},
 	}
 end
