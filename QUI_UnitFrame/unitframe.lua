@@ -299,10 +299,11 @@ local UNIT_DEFS = {
 	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 260 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
 	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
-	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -195, y = 66 },
-	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = -65, y = 66 },
-	{ unit = "party3", id = "unitframe_party3", label = "Party Member 3", order = 12, anchor = "BOTTOM", x = 65, y = 66 },
-	{ unit = "party4", id = "unitframe_party4", label = "Party Member 4", order = 13, anchor = "BOTTOM", x = 195, y = 66 },
+	{ unit = "player", id = "unitframe_partyplayer", label = "Party Frame (Player)", order = 9, anchor = "BOTTOM", x = -260, y = 200, partyOnly = true },
+	{ unit = "party1", id = "unitframe_party1", label = "Party Member 1", order = 10, anchor = "BOTTOM", x = -130, y = 200, partyOnly = true },
+	{ unit = "party2", id = "unitframe_party2", label = "Party Member 2", order = 11, anchor = "BOTTOM", x = 0, y = 200, partyOnly = true },
+	{ unit = "party3", id = "unitframe_party3", label = "Party Member 3", order = 12, anchor = "BOTTOM", x = 130, y = 200, partyOnly = true },
+	{ unit = "party4", id = "unitframe_party4", label = "Party Member 4", order = 13, anchor = "BOTTOM", x = 260, y = 200, partyOnly = true },
 	{ unit = "partypet1", id = "unitframe_partypet1", label = "Party Pet 1", order = 20, anchor = "BOTTOM", x = -640, y = 300 },
 	{ unit = "partypet2", id = "unitframe_partypet2", label = "Party Pet 2", order = 21, anchor = "BOTTOM", x = -640, y = 210 },
 	{ unit = "partypet3", id = "unitframe_partypet3", label = "Party Pet 3", order = 22, anchor = "BOTTOM", x = -640, y = 120 },
@@ -317,7 +318,8 @@ local UNIT_DEFS = {
 	{ unit = "boss5", id = "unitframe_boss5", label = "Boss Frame 5", order = 44, anchor = "RIGHT", x = -30, y = -90 },
 }
 
-local HEALER_RIGHT_FRAME_SHIFT = 60
+local HEALER_RIGHT_FRAME_SHIFT = 100
+local LEGACY_HEALER_RIGHT_FRAME_SHIFT = 60
 local HEALER_RIGHT_FRAME_IDS = {
 	unitframe_target = true,
 	unitframe_targettarget = true,
@@ -385,8 +387,9 @@ local function updateHealerRightFrameDefaults()
 				local anchorOK = anchor == nil or anchor == def.anchor
 				local yOK = y == nil or floor(y + 0.5) == def.y
 				local oldDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX
+				local legacyShiftedDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX + LEGACY_HEALER_RIGHT_FRAME_SHIFT
 				local shiftedDefault = anchorOK and yOK and x ~= nil and floor(x + 0.5) == baseX + HEALER_RIGHT_FRAME_SHIFT
-				if oldDefault or shiftedDefault then
+				if oldDefault or legacyShiftedDefault or shiftedDefault then
 					if floor((x or 0) + 0.5) ~= newX or anchor ~= def.anchor then
 						cfg.anchor = def.anchor
 						cfg.x = newX
@@ -404,11 +407,11 @@ local function updateHealerRightFrameDefaults()
 	end
 end
 
-local OLD_PARTY_FRAME_DEFAULT_X = {
-	unitframe_party1 = -420,
-	unitframe_party2 = -290,
-	unitframe_party3 = -160,
-	unitframe_party4 = -30,
+local OLD_PARTY_FRAME_DEFAULT_POSITIONS = {
+	unitframe_party1 = { { x = -420, y = 20 }, { x = -195, y = 66 } },
+	unitframe_party2 = { { x = -290, y = 20 }, { x = -65, y = 66 } },
+	unitframe_party3 = { { x = -160, y = 20 }, { x = 65, y = 66 } },
+	unitframe_party4 = { { x = -30, y = 20 }, { x = 195, y = 66 } },
 }
 
 local function migratePartyFrameDefaultLayout()
@@ -419,15 +422,26 @@ local function migratePartyFrameDefaultLayout()
 	end
 	local changed = {}
 	for _, def in ipairs(UNIT_DEFS) do
-		local oldX = OLD_PARTY_FRAME_DEFAULT_X[def.id]
-		if oldX then
+		local oldPositions = OLD_PARTY_FRAME_DEFAULT_POSITIONS[def.id]
+		if oldPositions then
 			local cfg = frames[def.id]
 			if type(cfg) == "table" then
 				local anchor = cfg.anchor or "BOTTOM"
 				local x = tonumber(cfg.x)
 				local y = tonumber(cfg.y)
-				if anchor == "BOTTOM" and x and floor(x + 0.5) == oldX
-					and (y == nil or floor(y + 0.5) == 20) then
+				local matched = false
+				if anchor == "BOTTOM" and x and y then
+					local ix = floor(x + 0.5)
+					local iy = floor(y + 0.5)
+					for j = 1, #oldPositions do
+						local old = oldPositions[j]
+						if ix == old.x and iy == old.y then
+							matched = true
+							break
+						end
+					end
+				end
+				if matched then
 					cfg.anchor = "BOTTOM"
 					cfg.x = def.x
 					cfg.y = def.y
@@ -796,6 +810,10 @@ local function cofunc(def)
 		elseif unit:match("^boss%d$") then
 			refreshEvents[#refreshEvents + 1] = "INSTANCE_ENCOUNTER_ENGAGE_UNIT"
 		end
+		if def.partyOnly then
+			refreshEvents[#refreshEvents + 1] = "GROUP_ROSTER_UPDATE"
+			refreshEvents[#refreshEvents + 1] = "RAID_ROSTER_UPDATE"
+		end
 		for i = 1, #refreshEvents do
 			UnitFrame.RegisterEvent(frame, refreshEvents[i], nounit, 3)
 		end
@@ -821,14 +839,19 @@ local function cofunc(def)
 		if okGuid and not issecret(guidValue) then
 			guid = guidValue
 		end
-		if unit:match("^party%d$") and IsInRaid and IsInRaid() then
-			frame:Hide()
-			lastguid = nil
-			if ticker then
-				ticker:Cancel()
-				ticker = nil
+		if def.partyOnly then
+			local in_party = IsInGroup and IsInGroup() and not (IsInRaid and IsInRaid())
+			if not in_party then
+				frame:Hide()
+				realframe:Hide()
+				lastguid = nil
+				if ticker then
+					ticker:Cancel()
+					ticker = nil
+				end
+				break
 			end
-			break
+			realframe:Show()
 		end
 		if guid == nil and not UnitExists(unit) then
 			frame:Hide()
