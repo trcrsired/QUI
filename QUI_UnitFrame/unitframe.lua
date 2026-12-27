@@ -174,18 +174,25 @@ local function collect_auras(unit, filter)
 		if not ok then
 			return result, false
 		end
-		if aura == nil then
+		if issecret(aura) then
+			-- Restricted (combat/instance) aura data is secret in 12.x.
+			-- Keep it for secret-safe icon rendering instead of dropping it.
+			result[#result + 1] = { secret = true, aura = aura }
+		elseif aura == nil then
 			break
-		end
-		if not issecret(aura) then
-			local icon = aura.icon
-			if icon ~= nil and not issecret(icon) then
-				local applications = aura.applications
-				if applications ~= nil then
-					if issecret(applications) then
-						applications = nil
-					elseif type(applications) ~= "number" or applications <= 1 then
-						applications = nil
+		else
+			local okIcon, icon = pcall(function() return aura.icon end)
+			if not okIcon then
+				icon = nil
+			end
+			if issecret(icon) then
+				result[#result + 1] = { secret = true, aura = aura }
+			elseif icon ~= nil then
+				local applications
+				local okApp, rawApplications = pcall(function() return aura.applications end)
+				if okApp and not issecret(rawApplications) and rawApplications ~= nil then
+					if type(rawApplications) == "number" and rawApplications > 1 then
+						applications = rawApplications
 					end
 				end
 				result[#result + 1] = { icon = icon, applications = applications }
@@ -227,16 +234,32 @@ local function set_aura_icons(container, icons, list, from_bottom)
 		else
 			icon:SetPoint("TOPLEFT", container, "TOPLEFT", col * offset, -row * offset)
 		end
-		icon.texture:SetTexture(list[i].icon)
-		local applications = list[i].applications
-		if applications then
-			icon.count:SetFormattedText("%d", applications)
-			icon.count:Show()
-		else
+		local entry = list[i]
+		if entry.secret then
+			local okIcon, textureAsset = pcall(function() return entry.aura.icon end)
+			local okSet = false
+			if okIcon then
+				okSet = pcall(icon.texture.SetTexture, icon.texture, textureAsset)
+			end
 			icon.count:SetText("")
 			icon.count:Hide()
+			if okSet then
+				icon:Show()
+			else
+				icon:Hide()
+			end
+		else
+			icon.texture:SetTexture(entry.icon)
+			local applications = entry.applications
+			if applications then
+				icon.count:SetFormattedText("%d", applications)
+				icon.count:Show()
+			else
+				icon.count:SetText("")
+				icon.count:Hide()
+			end
+			icon:Show()
 		end
-		icon:Show()
 	end
 	for i = n + 1, #icons do
 		icons[i]:Hide()
