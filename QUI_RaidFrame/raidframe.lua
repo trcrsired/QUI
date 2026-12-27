@@ -1338,10 +1338,11 @@ local function getPlayerSpecRole()
 	return nil
 end
 
-local function getDefaultRaidFrameLayout()
+local function getDefaultRaidFrameLayout(unitWidth)
 	if getPlayerSpecRole() == "HEALER" then
-		-- Centered between QUI's default Player Frame and Target Frame.
-		return "BOTTOM", 0, 140
+		-- Centered between QUI's default Player Frame (-420) and Target Frame (420).
+		local width = tonumber(unitWidth) or 70
+		return "BOTTOMLEFT", -floor(width * 4 + 0.5), 140
 	end
 	return "BOTTOMLEFT", 0, 370
 end
@@ -1353,19 +1354,24 @@ local function migrateRaidFrameDefaultLayout()
 	if not cfg then
 		return false
 	end
+	local width = tonumber(cfg.width) or tonumber(profile and profile.width) or 70
+	local healerX = -floor(width * 4 + 0.5)
 	local anchor = cfg.anchor
 	local x = tonumber(cfg.x)
 	local y = tonumber(cfg.y)
 	local oldDefault = (anchor == nil or anchor == "BOTTOMLEFT")
 		and (x == nil or floor(x + 0.5) == 0)
 		and (y == nil or floor(y + 0.5) == 370)
-	local healerDefault = (anchor == nil or anchor == "BOTTOM")
+	local healerDefault = (anchor == nil or anchor == "BOTTOMLEFT")
+		and (x == nil or floor(x + 0.5) == healerX)
+		and (y == nil or floor(y + 0.5) == 140)
+	local legacyHealerDefault = anchor == "BOTTOM"
 		and (x == nil or floor(x + 0.5) == 0)
 		and (y == nil or floor(y + 0.5) == 140)
-	if not (oldDefault or healerDefault) then
+	if not (oldDefault or healerDefault or legacyHealerDefault) then
 		return false
 	end
-	local newAnchor, newX, newY = getDefaultRaidFrameLayout()
+	local newAnchor, newX, newY = getDefaultRaidFrameLayout(width)
 	if anchor == newAnchor and x and y
 		and floor(x + 0.5) == floor(newX + 0.5)
 		and floor(y + 0.5) == floor(newY + 0.5) then
@@ -1378,8 +1384,9 @@ local function migrateRaidFrameDefaultLayout()
 end
 
 local function updateRaidFrameDefaultLayout()
-	local anchor, x, y = getDefaultRaidFrameLayout()
 	local entry = FrameConfig and FrameConfig.entries and FrameConfig.entries.raidframe
+	local defaultWidth = entry and entry.defaults and tonumber(entry.defaults.width) or 70
+	local anchor, x, y = getDefaultRaidFrameLayout(defaultWidth)
 	if entry and entry.defaults then
 		entry.defaults.anchor = anchor
 		entry.defaults.x = x
