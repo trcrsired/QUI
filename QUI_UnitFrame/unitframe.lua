@@ -318,18 +318,13 @@ local function update_frame_auras(data)
 	if not debuff_ok then
 		debuffs = {}
 	end
-	local overlay = data.def and data.def.partyOnly == true
-	if overlay then
+	if data.def and data.def.partyOnly then
 		if setup_party_aura_overlay(data) then
 			update_party_aura_candidate(data)
-			hide_all_icons(data.buff_icons)
-			hide_all_icons(data.debuff_icons)
-			return
 		end
-		buffs = filter_party_important_buffs(buffs)
 	end
-	set_aura_icons(data.buff_container, data.buff_icons, buffs, not overlay)
-	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, overlay)
+	set_aura_icons(data.buff_container, data.buff_icons, buffs, true)
+	set_aura_icons(data.debuff_container, data.debuff_icons, debuffs, false)
 end
 
 local UNIT_DEFS = {
@@ -602,9 +597,7 @@ setup_party_aura_overlay = function(data)
 	local width = 114
 	local buff = create_party_aura_container(data.frame, data.realframe, data.unit, "buffs", "HELPFUL|PLAYER", candidate,
 		"TOPLEFT", "TOPLEFT", false, "RIGHT", "DOWN", 5, width)
-	local debuff = create_party_aura_container(data.frame, data.realframe, data.unit, "debuffs", "HARMFUL", nil,
-		"BOTTOMLEFT", "BOTTOMLEFT", false, "RIGHT", "UP", 5, width)
-	local state = { ready = buff ~= nil and debuff ~= nil, buff = buff, debuff = debuff, has_candidate = hasCandidate }
+	local state = { ready = buff ~= nil, buff = buff, has_candidate = hasCandidate }
 	data.party_aura = state
 	return state.ready
 end
@@ -922,13 +915,8 @@ local function cofunc(def)
 	buff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
 	local debuff_container = CreateFrame("Frame", nil, frame)
 	debuff_container:SetSize(AURA_ICON_COLUMNS * (AURA_ICON_SIZE + AURA_ICON_SPACING), AURA_ICON_SIZE)
-	if def.partyOnly then
-		buff_container:SetPoint("TOPLEFT", realframe, "TOPLEFT", 2, -2)
-		debuff_container:SetPoint("BOTTOMLEFT", realframe, "BOTTOMLEFT", 2, 2)
-	else
-		buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
-		debuff_container:SetPoint("TOP", font, "BOTTOM", 0, -15)
-	end
+	buff_container:SetPoint("BOTTOM", realframe, "TOP", 0, 46)
+	debuff_container:SetPoint("TOP", font, "BOTTOM", 0, -15)
 
 	local data = {
 		unit = unit,
