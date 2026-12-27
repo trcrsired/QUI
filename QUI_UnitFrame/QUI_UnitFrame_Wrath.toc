@@ -5,5 +5,3 @@
 ## Dependencies: QUI
 
 unitframe.lua
-raidframe_init.lua
-raidframe.lua

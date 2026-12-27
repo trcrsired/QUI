@@ -1192,10 +1192,16 @@ end
 
 
 local function configure(tb,h)
-	local frame = _G[h]
-	local k1,v1 = h:match("CRaidFrame([0-9]+)UnitButton([0-9]+)")
+	local frame = h and _G[h]
+	if not frame then
+		return
+	end
+	local k1,v1 = h:match("RaidFrame([0-9]+)UnitButton([0-9]+)")
 	k1=tonumber(k1)
 	v1=tonumber(v1)
+	if not k1 or not v1 then
+		return
+	end
 	local bk1 = buttons[k1]
 	if bk1 == nil then
 		bk1 = {}

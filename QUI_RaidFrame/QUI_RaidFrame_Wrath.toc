@@ -1,0 +1,8 @@
+## Interface: 30402
+## Author: cqwrteur
+## Title: QUI Raid Frame
+
+## Dependencies: QUI
+
+raidframe_init.lua
+raidframe.lua

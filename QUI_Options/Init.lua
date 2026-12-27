@@ -129,6 +129,11 @@ local function buildFrameGroup(entry, order)
 end
 
 local function getRaidProfile()
+	-- QUI_RaidFrame is a separate addon. Hide its options entirely when the
+	-- user disabled it in favor of another raid/party frame addon.
+	if not QUI.RaidFrame then
+		return nil
+	end
 	local profile = QUI.db and QUI.db.profile
 	return profile and profile.raidframe
 end
