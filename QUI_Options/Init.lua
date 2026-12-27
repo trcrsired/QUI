@@ -165,7 +165,7 @@ end
 
 local function buildRaidFrameSettings()
 	local args = {}
-	local order = 1
+	local order = 0.1
 	local function add(key, option)
 		option.order = order
 		order = order + 1
@@ -486,7 +486,7 @@ local function buildUnitFrameSettings()
 				name = "Show Buffs and Debuffs",
 				desc = "Display all buffs and debuffs on QUI unit frames. Enabled by default.",
 				width = "full",
-				order = 1,
+				order = 0.1,
 				get = function()
 					local profile = QUI.db and QUI.db.profile
 					return not profile or profile.showUnitFrameAuras ~= false
@@ -505,7 +505,7 @@ local function buildUnitFrameSettings()
 				name = "Vertical Health Bars",
 				desc = "Display unit frame health bars vertically (square health bar with the resource bar on the right) instead of horizontally (health bar grows right with the resource bar below).",
 				width = "full",
-				order = 2,
+				order = 0.2,
 				get = function()
 					local profile = QUI.db and QUI.db.profile
 					return profile and profile.unitFrameVertical == true
