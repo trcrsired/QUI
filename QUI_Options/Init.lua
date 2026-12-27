@@ -518,6 +518,25 @@ local function buildUnitFrameSettings()
 					end
 				end,
 			},
+			unitFrameShowFullNumber = {
+				type = "toggle",
+				name = "Show Full Number",
+				desc = "Display complete health and resource numbers instead of abbreviating them with k/m/b/t.",
+				width = "full",
+				order = 4,
+				get = function()
+					local profile = QUI.db and QUI.db.profile
+					return profile and profile.unitFrameShowFullNumber == true
+				end,
+				set = function(_, value)
+					if QUI.db and QUI.db.profile then
+						QUI.db.profile.unitFrameShowFullNumber = value and true or nil
+					end
+					if QUI.UnitFrame and QUI.UnitFrame.RefreshLayout then
+						QUI.UnitFrame:RefreshLayout()
+					end
+				end,
+			},
 		},
 	}
 end

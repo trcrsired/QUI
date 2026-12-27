@@ -249,18 +249,18 @@ end
 local UNIT_DEFS = {
 	{ unit = "player", id = "unitframe_player", label = "Player Frame", order = 1, anchor = "BOTTOM", x = -420, y = 140 },
 	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 140 },
-	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 330, y = 140 },
+	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 290, y = 140 },
 	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 260 },
-	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 330, y = 260 },
-	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -330, y = 140 },
-	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -240, y = 140 },
+	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 260 },
+	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
+	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140 },
 	{ unit = "partypet1", id = "unitframe_partypet1", label = "Party Pet 1", order = 20, anchor = "BOTTOM", x = -640, y = 300 },
 	{ unit = "partypet2", id = "unitframe_partypet2", label = "Party Pet 2", order = 21, anchor = "BOTTOM", x = -640, y = 210 },
 	{ unit = "partypet3", id = "unitframe_partypet3", label = "Party Pet 3", order = 22, anchor = "BOTTOM", x = -640, y = 120 },
 	{ unit = "partypet4", id = "unitframe_partypet4", label = "Party Pet 4", order = 23, anchor = "BOTTOM", x = -640, y = 30 },
-	{ unit = "arena1", id = "unitframe_arena1", label = "Arena Enemy 1", order = 30, anchor = "TOP", x = -90, y = -140 },
+	{ unit = "arena1", id = "unitframe_arena1", label = "Arena Enemy 1", order = 30, anchor = "TOP", x = -130, y = -140 },
 	{ unit = "arena2", id = "unitframe_arena2", label = "Arena Enemy 2", order = 31, anchor = "TOP", x = 0, y = -140 },
-	{ unit = "arena3", id = "unitframe_arena3", label = "Arena Enemy 3", order = 32, anchor = "TOP", x = 90, y = -140 },
+	{ unit = "arena3", id = "unitframe_arena3", label = "Arena Enemy 3", order = 32, anchor = "TOP", x = 130, y = -140 },
 	{ unit = "boss1", id = "unitframe_boss1", label = "Boss Frame 1", order = 40, anchor = "RIGHT", x = -30, y = 270 },
 	{ unit = "boss2", id = "unitframe_boss2", label = "Boss Frame 2", order = 41, anchor = "RIGHT", x = -30, y = 180 },
 	{ unit = "boss3", id = "unitframe_boss3", label = "Boss Frame 3", order = 42, anchor = "RIGHT", x = -30, y = 90 },
@@ -311,7 +311,7 @@ local function cofunc(def)
 	local function nounit(tag, ...)
 		coroutine.resume(current, tag)
 	end
-	realframe:SetSize(74, 64)
+	realframe:SetSize(120, 64)
 	realframe:SetPoint(def.anchor or "BOTTOM", UIParent, def.anchor or "BOTTOM", def.x or 0, def.y or 0)
 	local statusbar = CreateFrame("StatusBar", nil, frame)
 	statusbar:SetFrameStrata("BACKGROUND")
@@ -349,7 +349,7 @@ local function cofunc(def)
 	local resource_pool = CreateFramePool("StatusBar", frame)
 	local layout = {
 		vertical = false,
-		width = 74,
+		width = 120,
 		height = 64,
 		resource_height = 10,
 	}
@@ -368,6 +368,7 @@ local function cofunc(def)
 		local profile = QUI.db and QUI.db.profile
 		local vertical = profile and profile.unitFrameVertical == true
 		layout.show_percent = profile and profile.unitFrameShowPercent == true
+		layout.show_full_number = profile and profile.unitFrameShowFullNumber == true
 		local frame_width, frame_height = layout.width, layout.height
 		local resource_height = math.min(10, math.max(4, floor(frame_height * 0.25)))
 		layout.vertical = vertical
@@ -457,7 +458,33 @@ local function cofunc(def)
 		return string.format("%d", value)
 	end
 
+	local function normalize_abbreviated_text(text)
+		if type(text) ~= "string" then
+			return nil
+		end
+		local suffix = string.match(text, "([kKmMbBtT])%s*$")
+		if suffix then
+			local body = string.sub(text, 1, #text - #suffix)
+			body = string.gsub(body, "[,%s\194\160']", "")
+			return body .. string.lower(suffix)
+		end
+		local digits = string.gsub(text, "[^%d%-]", "")
+		local number = tonumber(digits)
+		if number then
+			return abbreviate_number(number)
+		end
+		return string.gsub(text, ",", "")
+	end
+
 	local function set_numeric_text(fontstring, value, is_secret)
+		if layout.show_full_number then
+			if not is_secret then
+				fontstring:SetText(string.format("%d", value))
+			else
+				set_formatted(fontstring, "%d", value)
+			end
+			return
+		end
 		if not is_secret then
 			fontstring:SetText(abbreviate_number(value))
 			return
@@ -465,8 +492,11 @@ local function cofunc(def)
 		if AbbreviateLargeNumbers then
 			local ok, text = pcall(AbbreviateLargeNumbers, value)
 			if ok and type(text) == "string" then
-				fontstring:SetText(text)
-				return
+				local normalized = normalize_abbreviated_text(text)
+				if normalized then
+					fontstring:SetText(normalized)
+					return
+				end
 			end
 		end
 		set_formatted(fontstring, "%d", value)
@@ -514,7 +544,7 @@ local function cofunc(def)
 		refresh = refresh_unit,
 	}
 	UnitFrame.frames[#UnitFrame.frames + 1] = data
-	apply_layout(74, 64)
+	apply_layout(120, 64)
 
 	if FrameConfig then
 		FrameConfig:Register({
@@ -526,7 +556,7 @@ local function cofunc(def)
 				anchor = def.anchor or "BOTTOM",
 				x = def.x or 0,
 				y = def.y or 0,
-				width = 74,
+				width = 120,
 				height = 64,
 				scale = 1,
 			},
@@ -537,7 +567,7 @@ local function cofunc(def)
 			},
 			getFrame = function() return realframe end,
 			apply = function(cfg)
-				local width = max(30, tonumber(cfg.width) or 74)
+				local width = max(30, tonumber(cfg.width) or 120)
 				local height = max(30, tonumber(cfg.height) or 64)
 				local anchor = cfg.anchor or "BOTTOM"
 				local x = tonumber(cfg.x) or 0
@@ -847,6 +877,34 @@ function UnitFrame:RefreshLayout()
 end
 
 function UnitFrame:OnInitialize()
+	local profile = QUI.db and QUI.db.profile
+	if profile and not profile.unitFrameWideDefaults then
+		local frames = profile.frames
+		if type(frames) == "table" then
+			for id, cfg in pairs(frames) do
+				if type(id) == "string" and string.find(id, "^unitframe_") and type(cfg) == "table" then
+					if tonumber(cfg.width) == 74 and tonumber(cfg.height) == 64 then
+						cfg.width = 120
+						local x, y = cfg.x, cfg.y
+						if id == "unitframe_pet" and x == -330 and y == 140 then
+							cfg.x = -290
+						elseif id == "unitframe_pettarget" and x == -240 and y == 140 then
+							cfg.x = -160
+						elseif id == "unitframe_targettarget" and x == 330 and y == 140 then
+							cfg.x = 290
+						elseif id == "unitframe_focustarget" and x == 330 and y == 260 then
+							cfg.x = 290
+						elseif id == "unitframe_arena1" and x == -90 and y == -140 then
+							cfg.x = -130
+						elseif id == "unitframe_arena3" and x == 90 and y == -140 then
+							cfg.x = 130
+						end
+					end
+				end
+			end
+		end
+		profile.unitFrameWideDefaults = true
+	end
 	self.frames = {}
 	for _, def in ipairs(UNIT_DEFS) do
 		coroutine.wrap(cofunc)(def)
