@@ -101,29 +101,54 @@ else
 end
 
 selljunkbutton:SetScript("OnClick",function()
-	if GetMerchantItemInfo(1) then
-		local GetContainerItemInfo = GetContainerItemInfo
-		if GetContainerItemInfo == nil then
-			GetContainerItemInfo = C_Container.GetContainerItemInfo
+	if MerchantFrame and MerchantFrame.IsShown and not MerchantFrame:IsShown() then
+		return
+	end
+	if C_MerchantFrame and type(C_MerchantFrame.SellAllJunkItems) == "function" then
+		C_MerchantFrame.SellAllJunkItems()
+		return
+	end
+	local merchant_open = false
+	if type(GetMerchantItemInfo) == "function" then
+		local ok, info = pcall(GetMerchantItemInfo, 1)
+		merchant_open = ok and info ~= nil
+	elseif C_MerchantFrame and type(C_MerchantFrame.GetItemInfo) == "function" then
+		local ok, info = pcall(C_MerchantFrame.GetItemInfo, 1)
+		merchant_open = ok and info ~= nil
+	else
+		merchant_open = MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()
+	end
+	if not merchant_open then
+		return
+	end
+	local bag_slots = NUM_BAG_SLOTS
+	if bag_slots == nil then
+		bag_slots = Enum.BagIndex.ReagentBag or 4
+	end
+	local le_item_quality_poor = Enum.ItemQuality.Poor
+	local modern_get_info = C_Container and C_Container.GetContainerItemInfo
+	local modern_num_slots = C_Container and C_Container.GetContainerNumSlots
+	local modern_use_item = C_Container and C_Container.UseContainerItem
+	if modern_get_info and modern_num_slots and modern_use_item then
+		for i = 0, bag_slots do
+			for j = 1, modern_num_slots(i) do
+				local info = modern_get_info(i, j)
+				if info and info.quality == le_item_quality_poor and not info.hasNoValue then
+					modern_use_item(i, j)
+				end
+			end
 		end
-		local bag_slots = NUM_BAG_SLOTS
-		if bag_slots == nil then
-			bag_slots = Enum.BagIndex.ReagentBag
-		end
-		local GetContainerNumSlots = GetContainerNumSlots
-		if GetContainerNumSlots == nil then
-			GetContainerNumSlots = C_Container.GetContainerNumSlots
-		end
-		local UseContainerItem = UseContainerItem
-		if UseContainerItem == nil then
-			UseContainerItem = C_Container.UseContainerItem
-		end
-		local le_item_quality_poor = Enum.ItemQuality.Poor
-		for i=0,bag_slots do
-			for j=1,GetContainerNumSlots(i) do
-				local texture, itemCount, locked, quality, readable, lootable, itemLink , isFiltered, noValue, itemID = GetContainerItemInfo(i,j)
-				if quality == le_item_quality_poor and not noValue then
-					UseContainerItem(i,j)
+	else
+		local old_get_info = GetContainerItemInfo
+		local old_num_slots = GetContainerNumSlots
+		local old_use_item = UseContainerItem
+		if old_get_info and old_num_slots and old_use_item then
+			for i = 0, bag_slots do
+				for j = 1, old_num_slots(i) do
+					local _, _, _, quality, _, _, _, _, noValue = old_get_info(i, j)
+					if quality == le_item_quality_poor and not noValue then
+						old_use_item(i, j)
+					end
 				end
 			end
 		end
