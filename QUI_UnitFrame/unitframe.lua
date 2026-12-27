@@ -332,11 +332,12 @@ local function cofunc(def)
 
 	local healthtext = statusbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	healthtext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
-	healthtext:SetJustifyH("CENTER")
+	local healthtext_max = statusbar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	healthtext_max:SetFont([[FONTS\FRIZQT__.ttf]], 12)
 	local resourcetext = resourcebar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	resourcetext:SetPoint("CENTER", resourcebar, "CENTER", 0, 0)
 	resourcetext:SetFont([[FONTS\FRIZQT__.ttf]], 12)
-	resourcetext:SetJustifyH("CENTER")
+	local resourcetext_max = resourcebar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	resourcetext_max:SetFont([[FONTS\FRIZQT__.ttf]], 12)
 
 	local font = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	font:SetPoint("BOTTOM", realframe, "BOTTOM", 0, -27)
@@ -399,8 +400,23 @@ local function cofunc(def)
 			statusbar:SetSize(frame_width, max(1, frame_height - resource_height))
 		end
 		-- Keep health and resource values on their bars in both layouts.
-		healthtext:ClearAllPoints()
-		healthtext:SetPoint("CENTER", statusbar, "CENTER", 0, 0)
+		local function position_values(bar, current, maxvalue)
+			current:ClearAllPoints()
+			maxvalue:ClearAllPoints()
+			if vertical then
+				current:SetPoint("TOP", bar, "TOP", 0, -2)
+				current:SetJustifyH("CENTER")
+				maxvalue:SetPoint("BOTTOM", bar, "BOTTOM", 0, 2)
+				maxvalue:SetJustifyH("CENTER")
+			else
+				current:SetPoint("LEFT", bar, "LEFT", 2, 0)
+				current:SetJustifyH("LEFT")
+				maxvalue:SetPoint("RIGHT", bar, "RIGHT", -2, 0)
+				maxvalue:SetJustifyH("RIGHT")
+			end
+		end
+		position_values(statusbar, healthtext, healthtext_max)
+		position_values(resourcebar, resourcetext, resourcetext_max)
 	end
 
 	local percent_curve
@@ -421,21 +437,25 @@ local function cofunc(def)
 		end
 	end
 
-	local function set_value_text(fontstring, unit, value, maxvalue, is_secret, is_health)
+	local function set_value_text(current_text, max_text, unit, value, maxvalue, is_secret, is_health)
+		current_text:Show()
 		if not layout.show_percent then
-			set_formatted(fontstring, "%d / %d", value, maxvalue)
+			set_formatted(current_text, "%d", value)
+			set_formatted(max_text, "%d", maxvalue)
+			max_text:Show()
 			return
 		end
+		max_text:SetText("")
 		if is_health and percent_curve and UnitHealthPercent then
 			local percent = UnitHealthPercent(unit, true, percent_curve)
-			set_formatted(fontstring, "%.0f", percent)
+			set_formatted(current_text, "%.0f", percent)
 		elseif not is_health and percent_curve and UnitPowerPercent then
 			local percent = UnitPowerPercent(unit, nil, true, percent_curve)
-			set_formatted(fontstring, "%.0f", percent)
+			set_formatted(current_text, "%.0f", percent)
 		elseif not is_secret and maxvalue > 0 then
-			set_formatted(fontstring, "%.0f", 100 * value / maxvalue)
+			set_formatted(current_text, "%.0f", 100 * value / maxvalue)
 		else
-			fontstring:SetText("")
+			current_text:SetText("")
 		end
 	end
 
@@ -638,14 +658,18 @@ local function cofunc(def)
 			end
 			if connected == false then
 				healthtext:SetText(_G.PLAYER_OFFLINE or "Offline")
+				healthtext_max:SetText("")
 			elseif dead == true then
 				healthtext:SetText(_G.DEAD or "Dead")
+				healthtext_max:SetText("")
 			elseif ghost == true then
 				healthtext:SetText(_G.GHOST or "Ghost")
+				healthtext_max:SetText("")
 			else
-				set_value_text(healthtext, unit, health, healthmax, health_secret, true)
+				set_value_text(healthtext, healthtext_max, unit, health, healthmax, health_secret, true)
 			end
 			healthtext:SetAlpha(1)
+			healthtext_max:SetAlpha(1)
 			healthtext:Show()
 		end
 		if tag == 0 or tag == 2 or tag == 3 then
@@ -666,17 +690,17 @@ local function cofunc(def)
 				if power_secret then
 					pcall(resourcebar.SetMinMaxValues, resourcebar, 0, pmx)
 					pcall(resourcebar.SetValue, resourcebar, pw)
-					set_value_text(resourcetext, unit, pw, pmx, power_secret, false)
-					resourcetext:Show()
+					set_value_text(resourcetext, resourcetext_max, unit, pw, pmx, power_secret, false)
 				else
 					resourcebar:SetMinMaxValues(0, pmx)
 					resourcebar:SetValue(pw)
 					if pmx > 0 then
-						set_value_text(resourcetext, unit, pw, pmx, power_secret, false)
-						resourcetext:Show()
+						set_value_text(resourcetext, resourcetext_max, unit, pw, pmx, power_secret, false)
 					else
 						resourcetext:SetText("")
+						resourcetext_max:SetText("")
 						resourcetext:Hide()
+						resourcetext_max:Hide()
 					end
 				end
 				resource_pool:ReleaseAll()
