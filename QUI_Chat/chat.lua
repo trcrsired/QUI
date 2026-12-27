@@ -9,7 +9,6 @@ local FONT = STANDARD_TEXT_FONT or [[Fonts\FRIZQT__.TTF]]
 local BORDER_COLOR = { 0.62, 0.62, 0.70, 0.38 }
 local FOCUS_BORDER_COLOR = { 0.85, 0.85, 0.92, 0.78 }
 local EDITBOX_BG_COLOR = { 0.02, 0.02, 0.03, 0.78 }
-local PANEL_BG_COLOR = { 0.02, 0.02, 0.03, 0.20 }
 
 local styled_frames = setmetatable({}, { __mode = "k" })
 local styled_editboxes = setmetatable({}, { __mode = "k" })
@@ -101,21 +100,8 @@ local function style_chat_frame(frame, index)
 		clear_texture(_G[name .. key])
 	end
 
-	-- Keep the chat window transparent but give it a clean glass-like panel.
-	-- The Blizzard Background texture drives edit-mode anchors/fading; keep
-	-- its geometry but hide its default painted art and add our own panel.
-	local background = frame.Background or _G[name .. "Background"]
-	if background then
-		if background.SetTexture then
-			pcall(background.SetTexture, background, "")
-		end
-		background:SetAlpha(0)
-
-		local panel = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-		panel:SetColorTexture(PANEL_BG_COLOR[1], PANEL_BG_COLOR[2], PANEL_BG_COLOR[3], PANEL_BG_COLOR[4])
-		panel:SetAllPoints(background)
-		create_border(frame, background, BORDER_COLOR, 1)
-	end
+	-- Leave Blizzard's chat Background texture untouched so its default
+	-- painting, fading, and edit-mode anchor behavior stay intact.
 
 	if frame.ResizeButton then
 		frame.ResizeButton:SetAlpha(is_mainline and 0.25 or 0.35)
