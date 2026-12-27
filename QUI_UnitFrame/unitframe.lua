@@ -397,7 +397,7 @@ local UNIT_DEFS = {
 	{ unit = "target", id = "unitframe_target", label = "Target Frame", order = 2, anchor = "BOTTOM", x = 420, y = 200 },
 	{ unit = "targettarget", id = "unitframe_targettarget", label = "Target of Target", order = 3, anchor = "BOTTOM", x = 305, y = 200, width = 90, height = 48 },
 	{ unit = "focus", id = "unitframe_focus", label = "Focus Frame", order = 4, anchor = "BOTTOM", x = 420, y = 400 },
-	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 290, y = 400, width = 90, height = 48 },
+	{ unit = "focustarget", id = "unitframe_focustarget", label = "Focus Target", order = 5, anchor = "BOTTOM", x = 305, y = 400, width = 90, height = 48 },
 	{ unit = "pet", id = "unitframe_pet", label = "Pet Frame", order = 6, anchor = "BOTTOM", x = -290, y = 140 },
 	{ unit = "pettarget", id = "unitframe_pettarget", label = "Pet Target", order = 7, anchor = "BOTTOM", x = -160, y = 140, width = 90, height = 48 },
 	{ unit = "player", id = "unitframe_partyplayer", label = "Party Frame (Player)", order = 9, anchor = "BOTTOM", x = -260, y = 200, partyOnly = true },
@@ -471,7 +471,7 @@ local OLD_UNIT_FRAME_DEFAULT_POSITIONS = {
 	unitframe_target = { { x = 420, y = 140 }, { x = 480, y = 140 }, { x = 520, y = 140 } },
 	unitframe_targettarget = { { x = 290, y = 140 }, { x = 350, y = 140 }, { x = 390, y = 140 }, { x = 520, y = 148 }, { x = 635, y = 148 } },
 	unitframe_focus = { { x = 420, y = 260 }, { x = 480, y = 260 }, { x = 520, y = 260 }, { x = 420, y = 320 }, { x = 480, y = 320 }, { x = 520, y = 320 } },
-	unitframe_focustarget = { { x = 290, y = 260 }, { x = 350, y = 260 }, { x = 390, y = 260 }, { x = 290, y = 320 }, { x = 350, y = 320 }, { x = 390, y = 320 } },
+	unitframe_focustarget = { { x = 290, y = 260 }, { x = 350, y = 260 }, { x = 390, y = 260 }, { x = 290, y = 320 }, { x = 350, y = 320 }, { x = 390, y = 320 }, { x = 290, y = 400 }, { x = 350, y = 400 }, { x = 390, y = 400 } },
 }
 
 local function updateHealerRightFrameDefaults()
